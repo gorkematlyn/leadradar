@@ -14,8 +14,9 @@ import { Field, Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { Badge, Callout, Card, CardHeader, InfoTip, Switch, Tooltip } from "@/components/ui/misc";
 import { ConfirmDialog, Dialog, Tabs } from "@/components/ui/overlay";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
+import { useDraft } from "@/hooks/use-draft";
 import { useIndustries, useLocalizedName, useSortByName } from "@/hooks/use-catalog";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { SERVICES, type Industry } from "@/lib/types";
 
 const FEATURES = ["booking", "reservation", "contact_form", "tel_link", "whatsapp", "quote_form", "ecommerce", "checkout"];
@@ -265,22 +266,87 @@ function ProvidersTab() {
 
 interface Actor { id: string; name: string; actor_id: string; purpose: string; input_template: Record<string, unknown>; allowed_input_keys: string[]; field_mapping: Record<string, string>; max_items: number; max_cost_usd: number; enabled: boolean }
 
+type ActorForm = Omit<Actor, "input_template" | "field_mapping" | "allowed_input_keys"> & { input_template: string; field_mapping: string; allowed_input_keys: string };
+const BLANK_ACTOR: ActorForm = { id: "", name: "", actor_id: "", purpose: "discovery", input_template: "{}", field_mapping: '{"name": "title", "website": "website", "phone": "phone"}', allowed_input_keys: "", max_items: 100, max_cost_usd: 1, enabled: false };
+const toForm = (a: Actor): ActorForm => ({ ...a, input_template: JSON.stringify(a.input_template, null, 2), field_mapping: JSON.stringify(a.field_mapping, null, 2), allowed_input_keys: a.allowed_input_keys.join(", ") });
+
+/** Parses a JSON text box; returns the value or an error code for that field. */
+function parseObject(text: string, stringValues = false): { value?: Record<string, unknown>; error?: string } {
+  let v: unknown;
+  try {
+    v = JSON.parse(text.trim() || "{}");
+  } catch (e) {
+    return { error: `json_invalid:${e instanceof Error ? e.message : ""}` };
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { error: "json_not_object" };
+  if (stringValues && Object.values(v).some((x) => typeof x !== "string")) return { error: "mapping_not_strings" };
+  return { value: v as Record<string, unknown> };
+}
+
 function ApifyTab() {
   const t = useTranslations();
   const qc = useQueryClient();
   const err = useErrorMessage();
   const { data } = useApi<Actor[]>(["apify-actors"], "/apify/actors");
-  const [edit, setEdit] = useState<(Omit<Actor, "input_template" | "field_mapping" | "allowed_input_keys"> & { input_template: string; field_mapping: string; allowed_input_keys: string }) | null>(null);
+  const [open, setOpen] = useState(false);
+  // The form is kept in this browser until it is saved, so a closed dialog or a reload loses nothing.
+  const [edit, setEditState, forgetDraft] = useDraft<ActorForm | null>("apify-actor", null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [restoredNote, setRestoredNote] = useState(false);
+  const setEdit = (f: ActorForm) => { setEditState(f); setFieldErrors({}); };
+  const openForm = (base: ActorForm) => {
+    const keep = edit !== null && edit.id === base.id;
+    setRestoredNote(keep && JSON.stringify(edit) !== JSON.stringify(base));
+    if (!keep) setEditState(base);
+    setFieldErrors({});
+    setOpen(true);
+  };
+  const discard = () => { setEditState(null); forgetDraft(); setOpen(false); };
+  const fieldMessage = (code: string) => {
+    const [c, ...rest] = code.split(":");
+    return t.has(`dataSources.fieldErrors.${c}`) ? t(`dataSources.fieldErrors.${c}`, { value: rest.join(":") }) : code;
+  };
   const save = async () => {
     if (!edit) return;
+    const errors: Record<string, string> = {};
+    if (!edit.name.trim()) errors.name = "required";
+    if (!edit.actor_id.trim()) errors.actor_id = "required";
+    const tpl = parseObject(edit.input_template);
+    const map = parseObject(edit.field_mapping, true);
+    if (tpl.error) errors.input_template = tpl.error;
+    if (map.error) errors.field_mapping = map.error;
+    else if (!map.value?.name) errors.field_mapping = "mapping_name_missing";
+    const keys = edit.allowed_input_keys.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+    const missing = tpl.value ? keys.filter((k) => !(k in tpl.value!)) : [];
+    if (missing.length) errors.allowed_input_keys = `keys_not_in_template:${missing.join(", ")}`;
+    if (!(edit.max_items >= 1 && edit.max_items <= 5000)) errors.max_items = "range:1–5000";
+    if (!(edit.max_cost_usd >= 0 && edit.max_cost_usd <= 1000)) errors.max_cost_usd = "range:0–1000";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return toast.error(t("dataSources.fieldErrors.summary", { count: Object.keys(errors).length }));
     try {
-      const body = { ...edit, input_template: JSON.parse(edit.input_template || "{}"), field_mapping: JSON.parse(edit.field_mapping || "{}"), allowed_input_keys: edit.allowed_input_keys.split(",").map((s) => s.trim()).filter(Boolean) };
+      const body = { ...edit, input_template: tpl.value, field_mapping: map.value, allowed_input_keys: keys };
       if (edit.id) await api(`/apify/actors/${edit.id}`, { method: "PUT", body });
       else await api("/apify/actors", { body });
-      setEdit(null);
+      setOpen(false);
+      setEditState(null);
+      forgetDraft();
+      toast.success(t("common.saved"));
       qc.invalidateQueries({ queryKey: ["apify-actors"] });
+      qc.invalidateQueries({ queryKey: ["apify-status"] });
     } catch (e) {
-      toast.error(e instanceof SyntaxError ? t("errors.validation_error") : err(e));
+      // Server-side validation names the fields (loc: ["body", "<field>", ...]).
+      if (e instanceof ApiError && Array.isArray(e.errors)) {
+        const server: Record<string, string> = {};
+        for (const x of e.errors as { loc?: string[]; type?: string }[]) {
+          const f = x.loc?.[1];
+          if (f && !server[f]) server[f] = x.type === "string_pattern_mismatch" && f === "actor_id" ? "actor_id_format" : `server:${x.type ?? ""}`;
+        }
+        if (Object.keys(server).length) {
+          setFieldErrors(server);
+          return toast.error(t("dataSources.fieldErrors.summary", { count: Object.keys(server).length }));
+        }
+      }
+      toast.error(err(e));
     }
   };
   const run = async (id: string) => {
@@ -291,6 +357,7 @@ function ApifyTab() {
       toast.error(err(e));
     }
   };
+  const fe = (k: string) => (fieldErrors[k] ? fieldMessage(fieldErrors[k]) : undefined);
   return (
     <div className="grid gap-4">
       <Card>
@@ -302,34 +369,36 @@ function ApifyTab() {
       </Card>
       <Callout title={t("dataSources.apifyGuideTitle")}><p className="whitespace-pre-line">{t("dataSources.apifyGuide")}</p></Callout>
       <Card>
-        <CardHeader title={t("dataSources.actors")} actions={<Button size="sm" onClick={() => setEdit({ id: "", name: "", actor_id: "", purpose: "discovery", input_template: "{}", field_mapping: '{"name": "title", "website": "website", "phone": "phone"}', allowed_input_keys: "", max_items: 100, max_cost_usd: 1, enabled: false })}><Plus />{t("dataSources.addActor")}</Button>} />
+        <CardHeader title={t("dataSources.actors")} actions={<Button size="sm" onClick={() => openForm(BLANK_ACTOR)}><Plus />{t("dataSources.addActor")}</Button>} />
         <ul className="divide-y divide-border">
           {data?.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px]">
               <span className="font-medium">{a.name}</span><span className="num text-[12px] text-muted">{a.actor_id}</span>
               <Badge>{a.purpose}</Badge>{!a.enabled ? <Badge>{t("common.disabled")}</Badge> : null}
               <span className="ml-auto flex gap-2">
-                <Button size="sm" onClick={() => setEdit({ ...a, input_template: JSON.stringify(a.input_template, null, 2), field_mapping: JSON.stringify(a.field_mapping, null, 2), allowed_input_keys: a.allowed_input_keys.join(", ") })}>{t("common.edit")}</Button>
+                <Button size="sm" onClick={() => openForm(toForm(a))}>{t("common.edit")}</Button>
                 <Button size="sm" disabled={!a.enabled} onClick={() => run(a.id)}><Play />{t("dataSources.run")}</Button>
               </span>
             </li>
           ))}
         </ul>
       </Card>
-      <Dialog open={edit !== null} onOpenChange={(v) => !v && setEdit(null)} title={edit?.id ? t("common.edit") : t("dataSources.addActor")} wide
-        footer={<><Button onClick={() => setEdit(null)}>{t("common.cancel")}</Button><Button variant="primary" onClick={save}>{t("common.save")}</Button></>}>
+      <Dialog open={open && edit !== null} onOpenChange={setOpen} title={edit?.id ? t("common.edit") : t("dataSources.addActor")} wide modalForm
+        description={t("dataSources.draftKept")}
+        footer={<><Button variant="ghost" className="mr-auto" onClick={discard}>{t("dataSources.discardDraft")}</Button><Button onClick={() => setOpen(false)}>{t("common.close")}</Button><Button variant="primary" onClick={save}>{t("common.save")}</Button></>}>
         {edit ? (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("common.name")}><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field label={t("dataSources.actorId")} info={t("dataSources.actorIdInfo")}><Input placeholder="apify/google-maps-scraper" className="num" value={edit.actor_id} onChange={(e) => setEdit({ ...edit, actor_id: e.target.value })} /></Field>
-            <Field label={t("dataSources.purpose")} info={t("dataSources.purposeInfo")}>
+            {restoredNote ? <p className="rounded-md bg-surface-2 px-3 py-2 text-[12px] text-muted sm:col-span-2">{t("dataSources.draftRestored")}</p> : null}
+            <Field label={t("common.name")} error={fe("name")}><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+            <Field label={t("dataSources.actorId")} info={t("dataSources.actorIdInfo")} error={fe("actor_id")}><Input placeholder="apify/google-maps-scraper" className="num" value={edit.actor_id} onChange={(e) => setEdit({ ...edit, actor_id: e.target.value })} /></Field>
+            <Field label={t("dataSources.purpose")} info={t("dataSources.purposeInfo")} error={fe("purpose")}>
               <NativeSelect value={edit.purpose} onChange={(e) => setEdit({ ...edit, purpose: e.target.value })}><option value="discovery">discovery</option><option value="advertising">advertising</option></NativeSelect>
             </Field>
-            <Field label={t("dataSources.maxItems")} info={t("dataSources.maxItemsInfo")}><Input type="number" value={edit.max_items} onChange={(e) => setEdit({ ...edit, max_items: Number(e.target.value) })} /></Field>
-            <Field label={t("dataSources.maxCost")} info={t("dataSources.maxCostInfo")}><Input type="number" step="0.1" value={edit.max_cost_usd} onChange={(e) => setEdit({ ...edit, max_cost_usd: Number(e.target.value) })} /></Field>
-            <Field label={t("dataSources.allowedKeys")} info={t("dataSources.allowedKeysInfo")}><Input placeholder="searchStringsArray, locationQuery" className="num" value={edit.allowed_input_keys} onChange={(e) => setEdit({ ...edit, allowed_input_keys: e.target.value })} /></Field>
-            <Field label={t("dataSources.inputTemplate")} info={t("dataSources.inputTemplateInfo")}><Textarea className="num" rows={6} value={edit.input_template} onChange={(e) => setEdit({ ...edit, input_template: e.target.value })} /></Field>
-            <Field label={t("dataSources.fieldMapping")} info={t("dataSources.fieldMappingInfo")}><Textarea className="num" rows={6} value={edit.field_mapping} onChange={(e) => setEdit({ ...edit, field_mapping: e.target.value })} /></Field>
+            <Field label={t("dataSources.maxItems")} info={t("dataSources.maxItemsInfo")} error={fe("max_items")}><Input type="number" value={edit.max_items} onChange={(e) => setEdit({ ...edit, max_items: Number(e.target.value) })} /></Field>
+            <Field label={t("dataSources.maxCost")} info={t("dataSources.maxCostInfo")} error={fe("max_cost_usd")}><Input type="number" step="0.1" value={edit.max_cost_usd} onChange={(e) => setEdit({ ...edit, max_cost_usd: Number(e.target.value) })} /></Field>
+            <Field label={t("dataSources.allowedKeys")} info={t("dataSources.allowedKeysInfo")} error={fe("allowed_input_keys")}><Input placeholder="searchStringsArray, locationQuery" className="num" value={edit.allowed_input_keys} onChange={(e) => setEdit({ ...edit, allowed_input_keys: e.target.value })} /></Field>
+            <Field label={t("dataSources.inputTemplate")} info={t("dataSources.inputTemplateInfo")} error={fe("input_template")}><Textarea className="num" rows={6} value={edit.input_template} onChange={(e) => setEdit({ ...edit, input_template: e.target.value })} /></Field>
+            <Field label={t("dataSources.fieldMapping")} info={t("dataSources.fieldMappingInfo")} error={fe("field_mapping")}><Textarea className="num" rows={6} value={edit.field_mapping} onChange={(e) => setEdit({ ...edit, field_mapping: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-[13px]"><Switch checked={edit.enabled} onCheckedChange={(v) => setEdit({ ...edit, enabled: v })} label={t("common.enabled")} />{t("common.enabled")}</label>
           </div>
         ) : null}

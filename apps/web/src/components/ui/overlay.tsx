@@ -6,15 +6,17 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide, size }: {
+export function Dialog({ open, onOpenChange, title, description, children, footer, wide, size, modalForm }: {
   open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode;
   children?: React.ReactNode; footer?: React.ReactNode; wide?: boolean; size?: "xl";
+  /** Forms: a click outside the dialog does not close it (Esc, the close button and Cancel still do). */
+  modalForm?: boolean;
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <D.Content className={cn("fixed left-1/2 z-50 flex w-[calc(100vw-32px)] -translate-x-1/2 flex-col rounded-lg border border-border bg-surface shadow-lg",
+        <D.Content onInteractOutside={modalForm ? (e) => e.preventDefault() : undefined} className={cn("fixed left-1/2 z-50 flex w-[calc(100vw-32px)] -translate-x-1/2 flex-col rounded-lg border border-border bg-surface shadow-lg",
           size === "xl" ? "top-[3vh] h-[94vh] max-w-7xl" : "top-[8vh] max-h-[84vh]", !size && (wide ? "max-w-3xl" : "max-w-lg"))}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
             <div>

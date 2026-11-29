@@ -30,7 +30,11 @@ API = "https://api.apify.com/v2"
 
 
 class BudgetExceeded(PermanentJobError):
-    pass
+    """Raised before a paid run starts. ``code`` is a stable, translatable error code for the UI."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def spent(db: Session, since: datetime) -> Decimal:
@@ -42,19 +46,21 @@ def spent(db: Session, since: datetime) -> Decimal:
 
 def check_budget(db: Session, actor: ApifyActorConfig) -> dict[str, Any]:
     if not get_setting(db, "apify.enabled"):
-        raise BudgetExceeded("Apify provider is disabled")
+        raise BudgetExceeded("Apify provider is disabled", "apify_disabled")
     daily = Decimal(str(get_setting(db, "apify.daily_budget_usd") or 0))
     monthly = Decimal(str(get_setting(db, "apify.monthly_budget_usd") or 0))
     per_task = min(Decimal(str(get_setting(db, "apify.max_cost_per_task_usd") or 0)), Decimal(str(actor.max_cost_usd)))
     if daily <= 0 or monthly <= 0 or per_task <= 0:
-        raise BudgetExceeded("Apify budgets are not configured; paid tasks are blocked")
+        raise BudgetExceeded("Apify budgets are not configured; paid tasks are blocked", "apify_budget_not_configured")
     now = datetime.now(UTC)
     day = spent(db, now - timedelta(days=1))
     month = spent(db, now.replace(day=1, hour=0, minute=0, second=0, microsecond=0))
     if day + per_task > daily:
-        raise BudgetExceeded(f"daily budget would be exceeded ({day} + {per_task} > {daily})")
+        raise BudgetExceeded(f"daily budget would be exceeded ({day} + {per_task} > {daily})",
+                             f"apify_daily_budget_exceeded:{day:.2f} / {daily:.2f}")
     if month + per_task > monthly:
-        raise BudgetExceeded(f"monthly budget would be exceeded ({month} + {per_task} > {monthly})")
+        raise BudgetExceeded(f"monthly budget would be exceeded ({month} + {per_task} > {monthly})",
+                             f"apify_monthly_budget_exceeded:{month:.2f} / {monthly:.2f}")
     alert = int(get_setting(db, "apify.alert_percent") or 80)
     if month >= monthly * alert / 100:
         notify(db, "budget", "notifications.budgetAlert", {"provider": "Apify", "spent": float(month),
@@ -62,11 +68,22 @@ def check_budget(db: Session, actor: ApifyActorConfig) -> dict[str, Any]:
     return {"per_task": per_task, "day": day, "month": month}
 
 
+class InputNotAllowed(PermanentJobError):
+    def __init__(self, keys: list[str]) -> None:
+        super().__init__(f"input keys not allowed for this Actor: {', '.join(keys)}")
+        self.code = f"apify_input_not_allowed:{', '.join(keys)}"
+
+
+def api_actor_ref(actor_id: str) -> str:
+    """Apify's API addresses an Actor as ``username~actor-name``."""
+    return actor_id.replace("/", "~")
+
+
 def validate_input(actor: ApifyActorConfig, overrides: dict[str, Any]) -> dict[str, Any]:
     allowed = set(actor.allowed_input_keys or [])
     bad = set(overrides) - allowed
     if bad:
-        raise PermanentJobError(f"input keys not allowed for this Actor: {', '.join(sorted(bad))}")
+        raise InputNotAllowed(sorted(bad))
     data = {**(actor.input_template or {}), **overrides}
     if len(json.dumps(data)) > 20_000:
         raise PermanentJobError("Actor input too large")
@@ -97,7 +114,7 @@ def handle_apify(ctx: JobContext) -> HandlerResult:
     headers = {"Authorization": f"Bearer {token}"}
     params = f"?waitForFinish=60&maxItems={max_items}&maxTotalChargeUsd={budget['per_task']}"
     with make_client(timeout=90) as client:
-        resp = client.post(f"{API}/acts/{quote(actor_ref, safe='~')}/runs{params}", json=run_input, headers=headers)
+        resp = client.post(f"{API}/acts/{quote(api_actor_ref(actor_ref), safe='~')}/runs{params}", json=run_input, headers=headers)
         if resp.status_code >= 400:
             raise PermanentJobError(f"Apify run failed: HTTP {resp.status_code}")
         run = resp.json().get("data", {})

@@ -146,6 +146,6 @@ def test_import_status_after_history_cleared(auth_client, db):
 
 def test_apify_status_and_storage(auth_client):
     s = auth_client.get("/api/apify/status").json()
-    assert set(s) == {"enabled", "token_set", "actors"}
+    assert set(s) == {"enabled", "token_set", "budgets_set", "actors"}
     st = auth_client.get("/api/discovery/storage").json()
     assert set(st) >= {"files", "bytes", "workers"}

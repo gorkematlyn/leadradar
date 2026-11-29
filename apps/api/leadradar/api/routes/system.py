@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 import psutil
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session, aliased
 
@@ -702,6 +702,25 @@ class ApifyActorIn(BaseModel):
     max_cost_usd: Decimal = Field(default=Decimal("1"), ge=0, le=1000)
     enabled: bool = False
 
+    @field_validator("actor_id", mode="before")
+    @classmethod
+    def _actor_id(cls, v: Any) -> Any:
+        """Accept the Actor's page address ("https://apify.com/user/actor/input-schema") or "user~actor"."""
+        if not isinstance(v, str):
+            return v
+        v = v.strip()
+        for prefix in ("https://", "http://", "www.", "console.", "apify.com/", "actors/"):
+            if v.lower().startswith(prefix):
+                v = v[len(prefix):]
+        v = v.split("?")[0].split("#")[0].replace("~", "/").strip("/")
+        parts = v.split("/")
+        return "/".join(parts[:2]) if len(parts) > 2 else v
+
+    @field_validator("allowed_input_keys")
+    @classmethod
+    def _keys(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(k.strip() for k in v if k.strip()))
+
 
 @router.get("/apify/actors")
 def apify_actors(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
@@ -716,7 +735,10 @@ def apify_status(db: Session = Depends(get_db), _: User = Depends(current_user))
     """What Discovery needs to offer an Apify search: is it set up, and which Actors can run."""
     actors = [a for a in db.scalars(select(ApifyActorConfig).order_by(ApifyActorConfig.name))
               if a.enabled and a.purpose == "discovery"]
+    budgets_set = all(float(get_setting(db, k) or 0) > 0 for k in
+                      ("apify.daily_budget_usd", "apify.monthly_budget_usd", "apify.max_cost_per_task_usd"))
     return {"enabled": bool(get_setting(db, "apify.enabled")), "token_set": bool(get_setting(db, "apify.token")),
+            "budgets_set": budgets_set,
             "actors": [{"id": str(a.id), "name": a.name, "actor_id": a.actor_id, "input_template": a.input_template,
                         "allowed_input_keys": a.allowed_input_keys, "max_items": a.max_items,
                         "max_cost_usd": float(a.max_cost_usd)} for a in actors]}
@@ -750,7 +772,12 @@ class ApifyRunIn(BaseModel):
 
 @router.post("/apify/actors/{aid}/run")
 def run_actor(aid: uuid.UUID, body: ApifyRunIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
-    from leadradar.modules.advertising.apify import BudgetExceeded, check_budget, validate_input
+    from leadradar.modules.advertising.apify import (
+        BudgetExceeded,
+        InputNotAllowed,
+        check_budget,
+        validate_input,
+    )
 
     a = db.get(ApifyActorConfig, aid)
     if a is None or not a.enabled:
@@ -759,9 +786,11 @@ def run_actor(aid: uuid.UUID, body: ApifyRunIn, db: Session = Depends(get_db), u
         check_budget(db, a)
         validate_input(a, body.input)
     except BudgetExceeded as exc:
-        raise HTTPException(402, str(exc)) from exc
+        raise HTTPException(402, exc.code) from exc
+    except InputNotAllowed as exc:
+        raise HTTPException(400, exc.code) from exc
     except Exception as exc:
-        raise HTTPException(400, str(exc)) from exc
+        raise HTTPException(400, "apify_input_too_large" if "too large" in str(exc) else str(exc)) from exc
     j = queue.enqueue(db, "apify_run", f"Apify: {a.name}", {"actor_config_id": str(a.id), **body.model_dump()},
                       created_by=user.id)
     return {"job_id": str(j.id)}

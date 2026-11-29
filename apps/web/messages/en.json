@@ -296,7 +296,8 @@
     "apifyLimits": "Limits: up to {items} results, at most {cost} USD per run (and your budgets).",
     "apifyRuns": "Recent Apify searches",
     "apifyImported": "{count} imported",
-    "apifyQueued": "Search started. Results appear in Companies when it finishes."
+    "apifyQueued": "Search started. Results appear in Companies when it finishes.",
+    "apifyStepBudget": "Set the daily, monthly and per-task budgets (above 0)"
   },
   "companies": {
     "title": "Companies",
@@ -960,7 +961,22 @@
     "rateLimitInfo": "Maximum automated requests per minute to this provider.",
     "recheckInfo": "After how many days a company's ads are researched again.",
     "apiVersionInfo": "Version of the provider's official API (e.g. v23.0 for Meta). Change only when the provider retires the old version.",
-    "accessTokenInfo": "Token for the provider's official API. Stored encrypted and never shown again."
+    "accessTokenInfo": "Token for the provider's official API. Stored encrypted and never shown again.",
+    "draftKept": "Your changes are kept in this browser until you save, even if the dialog closes or the page reloads.",
+    "draftRestored": "Unsaved changes from earlier were restored.",
+    "discardDraft": "Discard changes",
+    "fieldErrors": {
+      "summary": "{count, plural, one {# field needs attention} other {# fields need attention}} — see the red messages.",
+      "required": "Required.",
+      "json_invalid": "Not valid JSON: {value}. Check quotes, commas and braces.",
+      "json_not_object": "Must be a JSON object in braces, for example '{' \"key\": \"value\" '}'.",
+      "mapping_not_strings": "Every value must be a field name in quotes, for example \"title\".",
+      "mapping_name_missing": "\"name\" is required: without it no business can be imported.",
+      "keys_not_in_template": "Not in the input template: {value}. Add these keys to the template (with a default value) or remove them here.",
+      "range": "Allowed range: {value}.",
+      "actor_id_format": "Use the form username/actor-name (e.g. vortex_data/google-maps). A link to the Actor's page is also accepted.",
+      "server": "Invalid value ({value})."
+    }
   },
   "savedFilters": {
     "title": "Saved Filters",
@@ -1324,7 +1340,13 @@
     "invalid_host_value": "“{value}” is not a valid host name. Enter it like app.example.com (https:// and a trailing / are removed automatically).",
     "invalid_origin_value": "“{value}” is not a valid address. Enter it like https://reports.example.com (without a path).",
     "invalid_setting": "Invalid value: {detail}",
-    "allowed_hosts_missing_current": "The address you are using now ({value}) must be in the list, otherwise you would lock yourself out. Add it and save again."
+    "allowed_hosts_missing_current": "The address you are using now ({value}) must be in the list, otherwise you would lock yourself out. Add it and save again.",
+    "apify_disabled": "Apify is turned off. Switch on \"Apify enabled\" in Data sources → Apify.",
+    "apify_budget_not_configured": "Apify budgets are not set, so paid runs are blocked. In Data sources → Apify, set a daily budget, a monthly budget and a maximum cost per task (all above 0).",
+    "apify_daily_budget_exceeded": "This run would exceed today's Apify budget (spent / budget: {value} USD). Raise the daily budget or try again tomorrow.",
+    "apify_monthly_budget_exceeded": "This run would exceed this month's Apify budget (spent / budget: {value} USD). Raise the monthly budget.",
+    "apify_input_not_allowed": "These input fields are not allowed for this Actor: {value}. Add them to \"Allowed input keys\".",
+    "apify_input_too_large": "The Actor input is too large."
   },
   "duplicates": {
     "merged": "{count, plural, one {# record merged} other {# records merged}}",

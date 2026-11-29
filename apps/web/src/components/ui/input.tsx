@@ -92,11 +92,12 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
   return <label className={cn("text-[12px] font-medium text-muted", className)} {...props} />;
 }
 
-export function Field({ label, hint, info, children, className }: { label: React.ReactNode; hint?: React.ReactNode; info?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Field({ label, hint, info, error, children, className }: { label: React.ReactNode; hint?: React.ReactNode; info?: React.ReactNode; error?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <span className="flex items-center gap-1"><Label>{label}</Label>{info ? <InfoTip>{info}</InfoTip> : null}</span>
+    <div className={cn("flex min-w-0 flex-col gap-1", error && "[&_input]:border-danger [&_textarea]:border-danger", className)} data-invalid={error ? "" : undefined}>
+      <span className="flex items-center gap-1"><Label className={error ? "text-danger" : undefined}>{label}</Label>{info ? <InfoTip>{info}</InfoTip> : null}</span>
       {children}
+      {error ? <p role="alert" className="text-[12px] text-danger">{error}</p> : null}
       {hint ? <p className="text-[12px] text-muted">{hint}</p> : null}
     </div>
   );

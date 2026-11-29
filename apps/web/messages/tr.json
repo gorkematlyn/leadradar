@@ -296,7 +296,8 @@
     "apifyLimits": "Sınırlar: en fazla {items} sonuç, çalıştırma başına en fazla {cost} USD (ve bütçeleriniz).",
     "apifyRuns": "Son Apify aramaları",
     "apifyImported": "{count} eklendi",
-    "apifyQueued": "Arama başladı. Bittiğinde sonuçlar Şirketler’de görünür."
+    "apifyQueued": "Arama başladı. Bittiğinde sonuçlar Şirketler’de görünür.",
+    "apifyStepBudget": "Günlük, aylık ve görev başına bütçeleri girin (0'dan büyük)"
   },
   "companies": {
     "title": "Şirketler",
@@ -960,7 +961,22 @@
     "rateLimitInfo": "Bu sağlayıcıya dakikada yapılabilecek en fazla otomatik istek sayısı.",
     "recheckInfo": "Bir şirketin reklamlarının kaç gün sonra yeniden araştırılacağı.",
     "apiVersionInfo": "Sağlayıcının resmi API sürümü (ör. Meta için v23.0). Yalnızca sağlayıcı eski sürümü kaldırdığında değiştirin.",
-    "accessTokenInfo": "Sağlayıcının resmi API'si için jeton. Şifreli saklanır ve bir daha gösterilmez."
+    "accessTokenInfo": "Sağlayıcının resmi API'si için jeton. Şifreli saklanır ve bir daha gösterilmez.",
+    "draftKept": "Değişiklikleriniz kaydedene kadar bu tarayıcıda saklanır; pencere kapansa veya sayfa yenilense de kaybolmaz.",
+    "draftRestored": "Daha önce kaydedilmemiş değişiklikler geri yüklendi.",
+    "discardDraft": "Değişiklikleri at",
+    "fieldErrors": {
+      "summary": "{count, plural, one {# alan düzeltilmeli} other {# alan düzeltilmeli}} — kırmızı mesajlara bakın.",
+      "required": "Zorunlu.",
+      "json_invalid": "Geçerli JSON değil: {value}. Tırnakları, virgülleri ve parantezleri kontrol edin.",
+      "json_not_object": "Süslü parantez içinde bir JSON nesnesi olmalı, örneğin '{' \"anahtar\": \"değer\" '}'.",
+      "mapping_not_strings": "Her değer tırnak içinde bir alan adı olmalı, örneğin \"title\".",
+      "mapping_name_missing": "\"name\" zorunludur: o olmadan hiçbir işletme içe aktarılamaz.",
+      "keys_not_in_template": "Giriş şablonunda yok: {value}. Bu anahtarları şablona (varsayılan değerle) ekleyin veya buradan çıkarın.",
+      "range": "İzin verilen aralık: {value}.",
+      "actor_id_format": "kullanıcıadı/actor-adı biçimini kullanın (ör. vortex_data/google-maps). Actor sayfasının bağlantısı da kabul edilir.",
+      "server": "Geçersiz değer ({value})."
+    }
   },
   "savedFilters": {
     "title": "Kayıtlı Filtreler",
@@ -1324,7 +1340,13 @@
     "invalid_host_value": "“{value}” geçerli bir alan adı değil. leadradar.ornek.com biçiminde girin (https:// ve sondaki / otomatik kaldırılır).",
     "invalid_origin_value": "“{value}” geçerli bir adres değil. https://raporlar.ornek.com biçiminde, yol eklemeden girin.",
     "invalid_setting": "Geçersiz değer: {detail}",
-    "allowed_hosts_missing_current": "Şu anda kullandığınız adres ({value}) listede olmalı; aksi halde uygulamaya erişiminiz kesilir. Ekleyip yeniden kaydedin."
+    "allowed_hosts_missing_current": "Şu anda kullandığınız adres ({value}) listede olmalı; aksi halde uygulamaya erişiminiz kesilir. Ekleyip yeniden kaydedin.",
+    "apify_disabled": "Apify kapalı. Veri kaynakları → Apify bölümünde \"Apify etkin\" seçeneğini açın.",
+    "apify_budget_not_configured": "Apify bütçeleri ayarlanmadığı için ücretli çalıştırmalar engellendi. Veri kaynakları → Apify bölümünde günlük bütçe, aylık bütçe ve görev başına en yüksek maliyeti (hepsi 0'dan büyük) girin.",
+    "apify_daily_budget_exceeded": "Bu çalıştırma bugünkü Apify bütçesini aşar (harcanan / bütçe: {value} USD). Günlük bütçeyi artırın veya yarın tekrar deneyin.",
+    "apify_monthly_budget_exceeded": "Bu çalıştırma bu ayın Apify bütçesini aşar (harcanan / bütçe: {value} USD). Aylık bütçeyi artırın.",
+    "apify_input_not_allowed": "Bu Actor için izin verilmeyen giriş alanları: {value}. Bunları \"İzin verilen giriş anahtarları\"na ekleyin.",
+    "apify_input_too_large": "Actor girişi çok büyük."
   },
   "duplicates": {
     "merged": "{count} kayıt birleştirildi",

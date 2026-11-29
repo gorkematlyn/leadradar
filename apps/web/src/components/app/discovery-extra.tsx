@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Badge, Callout, Card, CardHeader, InfoTip } from "@/components/ui/misc";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
+import { useDraft } from "@/hooks/use-draft";
 import { useCountries, useIndustries, useLocalizedName, useSortByName } from "@/hooks/use-catalog";
 import { api } from "@/lib/api";
 import { fmtBytes } from "@/lib/utils";
@@ -35,7 +36,7 @@ export function StorageNote() {
 }
 
 interface ApifyActor { id: string; name: string; actor_id: string; input_template: Record<string, unknown>; allowed_input_keys: string[]; max_items: number; max_cost_usd: number }
-interface ApifyStatus { enabled: boolean; token_set: boolean; actors: ApifyActor[] }
+interface ApifyStatus { enabled: boolean; token_set: boolean; budgets_set: boolean; actors: ApifyActor[] }
 interface ImportRun { id: string; source: string; country: string | null; status: string; stats: Record<string, number | string>; error: string | null; created_at: string; finished_at: string | null; job_id: string | null }
 
 /** Converts the text typed for an input key to the type used in the Actor's template. */
@@ -63,13 +64,17 @@ export function ApifySearch() {
   const { data: countries } = useCountries();
   const { data: industries } = useIndustries();
   const { data: runs } = useApi<ImportRun[]>(["imports"], "/discovery/imports", { refetchInterval: 10_000 });
-  const [actorId, setActorId] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [country, setCountry] = useState("");
-  const [industry, setIndustry] = useState("");
+  // Kept in this browser until the search is started.
+  const [draft, setDraft, forgetDraft] = useDraft<{ actorId: string; values: Record<string, string>; country: string; industry: string }>(
+    "discovery.apify", { actorId: "", values: {}, country: "", industry: "" });
+  const { actorId, values, country, industry } = draft;
+  const setActorId = (v: string) => setDraft((d) => ({ ...d, actorId: v, values: {} }));
+  const setValues = (v: Record<string, string>) => setDraft((d) => ({ ...d, values: v }));
+  const setCountry = (v: string) => setDraft((d) => ({ ...d, country: v }));
+  const setIndustry = (v: string) => setDraft((d) => ({ ...d, industry: v }));
   const [busy, setBusy] = useState(false);
   if (!status) return null;
-  const ready = status.enabled && status.token_set && status.actors.length > 0;
+  const ready = status.enabled && status.token_set && status.budgets_set && status.actors.length > 0;
   const actor = status.actors.find((a) => a.id === actorId) ?? status.actors[0];
   const apifyRuns = (runs ?? []).filter((r) => r.source === "apify").slice(0, 10);
   const run = async () => {
@@ -81,6 +86,7 @@ export function ApifySearch() {
     try {
       await api(`/apify/actors/${actor.id}/run`, { body: { input, country: country || null, industry: industry || null } });
       toast.success(t("discovery.apifyQueued"));
+      forgetDraft();
       ["imports", "jobs"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     } catch (e) {
       toast.error(err(e));
@@ -100,6 +106,7 @@ export function ApifySearch() {
           <ul className="mb-3 grid gap-1 text-[12px] text-muted">
             <li>{status.enabled ? "✓" : "•"} {t("discovery.apifyStepEnable")}</li>
             <li>{status.token_set ? "✓" : "•"} {t("discovery.apifyStepToken")}</li>
+            <li>{status.budgets_set ? "✓" : "•"} {t("discovery.apifyStepBudget")}</li>
             <li>{status.actors.length ? "✓" : "•"} {t("discovery.apifyStepActor")}</li>
           </ul>
           <Button size="sm" variant="primary" asChild><Link href="/data-sources?tab=apify"><Settings />{t("discovery.apifyOpenSettings")}</Link></Button>
@@ -109,7 +116,7 @@ export function ApifySearch() {
           <CardHeader title={t("discovery.apifySearch")} actions={<Button size="sm" variant="ghost" asChild><Link href="/data-sources?tab=apify"><Settings />{t("discovery.apifyOpenSettings")}</Link></Button>} />
           <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label={t("dataSources.actors")}>
-              <NativeSelect value={actor.id} onChange={(e) => { setActorId(e.target.value); setValues({}); }}>
+              <NativeSelect value={actor.id} onChange={(e) => setActorId(e.target.value)}>
                 {status.actors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </NativeSelect>
             </Field>

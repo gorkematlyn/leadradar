@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+### Fixed
+- **Apify runs failed with "Something went wrong" (HTTP 402).** The real reason is now shown: Apify switched off, budgets not set (daily, monthly and per-task budgets must be above 0 before any paid run), daily or monthly budget reached, or input fields that are not allowed. Discovery → Search with Apify lists "set the budgets" as a setup step.
+- **Adding an Apify Actor said "Please check the highlighted values" without highlighting anything.** Each field now shows its own error in red: invalid JSON (with the position), a field mapping without `name`, allowed input keys missing from the input template, out-of-range limits, and server-side errors.
+- The Actor ID also accepts the Actor's page address (`https://apify.com/user/actor`); it is stored as `user/actor`.
+
+### Added
+- **Unsaved forms are kept in the browser.** The Actor dialog no longer closes on an outside click, and its contents survive closing and reloading until you save (or choose *Discard changes*). Discovery keeps the selected regions, countries, industries and search until a discovery is started; the Apify search form until a search is started. Nothing is kept after a successful save or start.
+
 ## 0.4.0
 
 ### Added

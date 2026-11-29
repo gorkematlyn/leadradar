@@ -15,6 +15,7 @@ import { ConfirmDialog, Dialog, Tabs } from "@/components/ui/overlay";
 import { ApifySearch, StorageNote } from "@/components/app/discovery-extra";
 import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
+import { useDraft } from "@/hooks/use-draft";
 import { useIndustries, useLocalizedName, useRegions, useSortByName } from "@/hooks/use-catalog";
 import { api, ApiError } from "@/lib/api";
 import type { Country } from "@/lib/types";
@@ -39,12 +40,13 @@ export default function DiscoveryPage() {
   const { data: industries } = useIndustries();
   const { data: runs } = useApi<ImportRun[]>(["imports"], "/discovery/imports", { refetchInterval: 10_000 });
   const { data: selections } = useApi<GeoSel[]>(["geo-selections"], "/geo-selections");
-  const [region, setRegion] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [inds, setInds] = useState<string[]>([]);
-  const [q, setQ] = useState("");
+  // The selection is kept in this browser until the discovery is started (reload or leaving the page loses nothing).
+  const [region, setRegion, forgetRegion] = useDraft<string[]>("discovery.regions", []);
+  const [selected, setSelected, forgetSelected] = useDraft<string[]>("discovery.countries", []);
+  const [inds, setInds, forgetInds] = useDraft<string[]>("discovery.industries", []);
+  const [q, setQ, forgetQ] = useDraft("discovery.search", "");
   const [enabledOnly, setEnabledOnly] = useAccountPref("discovery.enabledOnly", false);
-  const [force, setForce] = useState(false);
+  const [force, setForce, forgetForce] = useDraft("discovery.force", false);
   const [withoutSite, setWithoutSite] = useAccountPref("discovery.includeWithoutWebsite", false);
   const [source, setSource] = useAccountPref<"osm" | "apify">("discovery.source", "osm");
   const [started, setStarted] = useState<{ countries: number; industries: number } | null>(null);
@@ -82,6 +84,7 @@ export default function DiscoveryPage() {
         body: { countries: target, industries: inds.length ? inds : null, force, include_without_website: withoutSite },
       });
       setStarted({ countries: target.length, industries: inds.length });
+      [forgetRegion, forgetSelected, forgetInds, forgetQ, forgetForce].forEach((f) => f());
       refresh("countries", "imports", "discovery-progress");
     } catch (e) {
       toast.error(err(e));
