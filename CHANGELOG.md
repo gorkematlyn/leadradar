@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+- **Records to check** (Companies → Records to check): imported records with a meaningless name (only symbols, digits or one character) or without website, e-mail and social profile are held and hidden from Companies, filters, the dashboard and the pipeline. Approve adds them (never held again); reject deletes them permanently and blocks the source record from future imports. Existing data is checked once automatically after the update; companies added by hand are never held.
+- **Dashboard by country**: click Total companies, Qualified leads, High priority, Audits requiring review or Completed audits to see the distribution over countries.
+- **Duplicate groups**: related candidates are shown as one group (seven copies of a business were 21 separate pairs before). Pick the primary record and merge the others in one step, or mark the group as different businesses. Clicking a name opens the complete company card in a dialog.
+- **Search with Apify** tab in Discovery, with setup guidance and recent searches; Settings → General links to the Apify settings.
+- Discovery shows how many downloaded map files are still on the worker's disk.
+- Interface choices are stored per account (pipeline view, discovery switches and tab, filter panel, dashboard metric) and are the same on every device.
+
+### Changed
+- Drop-downs use the application's own style instead of the browser's native list.
+- Tag suggestions are always available (existing tags are hidden); tags are shown in a compact grid.
+- Domain settings accept natural input ("https://app.example.com/" → "app.example.com"); saving an allowed-hosts list that excludes the address in use is refused with a clear message.
+
+### Fixed
+- "Run cleanup now" reported "recalculation queued".
+- Countries whose import history was cleared showed "Failed" or "Partly completed"; they now show "Imported" or "Never imported".
+- The settings error "Something went wrong" now names the invalid value.
+
 ## 0.3.0
 
 ### Added

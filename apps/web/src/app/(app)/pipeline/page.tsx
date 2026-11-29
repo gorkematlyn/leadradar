@@ -12,6 +12,7 @@ import { ScrollTable } from "@/components/app/scroll-table";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
 import { Badge, Card, EmptyState, InfoTip } from "@/components/ui/misc";
+import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useCrmStatuses, useCrmStatusOptions, useLocalizedName } from "@/hooks/use-catalog";
 import { api } from "@/lib/api";
@@ -25,16 +26,7 @@ interface TableRow {
   ads: { total: number; platforms: { platform: string; count: number }[] };
 }
 
-const VIEW_KEY = "leadradar.pipeline.view";
 const PAGE_SIZE = 50;
-
-function readView(): "kanban" | "table" {
-  try {
-    return typeof window !== "undefined" && window.localStorage.getItem(VIEW_KEY) === "table" ? "table" : "kanban";
-  } catch {
-    return "kanban";
-  }
-}
 
 /** A number that reveals details on hover (and on keyboard focus). */
 function HoverCount({ count, children }: { count: number; children: React.ReactNode }) {
@@ -63,17 +55,14 @@ export default function PipelinePage() {
   const err = useErrorMessage();
   const name = useLocalizedName();
   const statusOptions = useCrmStatusOptions();
-  const [view, setViewState] = useState<"kanban" | "table">(readView);
+  // Remembered for the account (all browsers and devices).
+  const [view, setView] = useAccountPref<"kanban" | "table">("pipeline.view", "kanban");
   const [open, setOpen] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const { data: statuses } = useCrmStatuses();
   const { data } = useApi<{ columns: Record<string, KanbanCard[]> }>(["pipeline"], view === "kanban" ? "/crm/pipeline" : null);
   const { data: table } = useApi<{ total: number; items: TableRow[] }>(["pipeline-table", page], view === "table" ? `/crm/pipeline/table?page=${page}&page_size=${PAGE_SIZE}` : null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const setView = (v: "kanban" | "table") => {
-    setViewState(v);
-    try { window.localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable: choice is kept for this visit only */ }
-  };
   const move = async (id: string, status: string) => {
     try {
       await api(`/companies/${id}`, { method: "PATCH", body: { crm_status: status } });

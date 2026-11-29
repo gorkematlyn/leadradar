@@ -66,7 +66,7 @@ def handle_campaign(ctx: JobContext) -> HandlerResult:
         if audit_mode in ("quick", "full") or actions.get("ads"):
             q = select(Company).where(Company.archived.is_(False), Company.do_not_contact.is_(False),
                                       Company.merged_into_id.is_(None), Company.permanently_closed.is_(False),
-                                      Company.deleted_at.is_(None))
+                                      Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
             if countries:
                 q = q.where(Company.country_iso2.in_(countries))
             if c.industries:
@@ -102,6 +102,32 @@ def _policy(db, key: str) -> int | None:  # type: ignore[no-untyped-def]
     if p is None or not p.enabled:
         return None
     return p.retention_days
+
+
+@handler("quality_scan")
+def handle_quality_scan(ctx: JobContext) -> HandlerResult:
+    from leadradar.modules.crm.quality import scan
+
+    with session_scope() as db:
+        stats = scan(db, progress=lambda n: ctx.progress("quality", n))
+    return HandlerResult(stats)
+
+
+@handler("quality_reject")
+def handle_quality_reject(ctx: JobContext) -> HandlerResult:
+    """Reject every held company (optionally of one reason) in batches."""
+    from leadradar.modules.crm.quality import reject
+
+    total = 0
+    while True:
+        with session_scope() as db:
+            n = reject(db, None, ctx.payload.get("reason"), None, limit=1000)
+        total += n
+        ctx.progress("reject", total)
+        if not n:
+            break
+        ctx.raise_if_cancelled()
+    return HandlerResult({"rejected": total})
 
 
 @handler("retention_cleanup")

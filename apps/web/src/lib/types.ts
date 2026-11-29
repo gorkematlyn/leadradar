@@ -8,6 +8,7 @@ export interface User {
   theme: "light" | "dark" | "system";
   table_preferences: Record<string, unknown>;
   sidebar_collapsed: boolean;
+  ui?: Record<string, unknown>; // account-wide interface choices
 }
 
 export interface CompanyRow {

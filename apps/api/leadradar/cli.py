@@ -43,10 +43,11 @@ def cmd_migrate(_: argparse.Namespace) -> int:
             conn.commit()
     with session_scope() as db:
         run_seed(db)
-    from leadradar.jobs.scheduler import schedule_initial_import
+    from leadradar.jobs.scheduler import schedule_initial_import, schedule_quality_scan
 
     with session_scope() as db:
         schedule_initial_import(db)
+        schedule_quality_scan(db)
     print("migrations and seeds applied")
     return 0
 

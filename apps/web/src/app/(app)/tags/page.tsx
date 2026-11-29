@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { PageHeader, TagChip } from "@/components/app/bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
-import { Card, EmptyState, InfoTip } from "@/components/ui/misc";
+import { Card, CardHeader, EmptyState, InfoTip } from "@/components/ui/misc";
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 import { useErrorMessage } from "@/hooks/use-api";
 import { useSortByName, useTags } from "@/hooks/use-catalog";
@@ -60,33 +60,38 @@ export default function TagsPage() {
     }
   };
   const desc = (x: Tag) => (locale === "tr" ? x.description_tr : x.description_en) ?? "";
+  // Suggestions stay available; ones that already exist (in either language) are hidden.
+  const existing = new Set((data ?? []).flatMap((x) => [x.name_en.toLocaleLowerCase(), x.name_tr.toLocaleLowerCase("tr")]));
+  const suggestions = EXAMPLES.filter(([en, tr]) => !existing.has(en.toLocaleLowerCase()) && !existing.has(tr.toLocaleLowerCase("tr")));
   return (
     <>
       <PageHeader title={<span className="flex items-center gap-1.5">{t("tags.title")}<InfoTip>{t("tags.bilingualInfo")}</InfoTip></span>}
         description={t("tags.subtitle")}
         actions={<Button size="sm" variant="primary" onClick={() => setEdit({ ...EMPTY })}><Plus />{t("tags.new")}</Button>} />
       <Card>
-        {data && !data.length ? (
-          <EmptyState title={t("tags.empty")} action={
-            <div className="flex max-w-lg flex-wrap justify-center gap-1.5">
-              {EXAMPLES.map(([en, tr]) => (
-                <Button key={en} size="sm" variant="ghost" onClick={() => setEdit({ ...EMPTY, name_en: en, name_tr: tr })}>+ {locale === "tr" ? tr : en}</Button>
-              ))}
-            </div>
-          } />
-        ) : null}
-        <ul className="divide-y divide-border">
-          {sortByName(data).map((x) => (
-            <li key={x.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px]">
-              <button type="button" onClick={() => setEdit({ id: x.id, name_en: x.name_en, name_tr: x.name_tr, description_en: x.description_en ?? "",
-                description_tr: x.description_tr ?? "", color: x.color })}><TagChip tag={x} /></button>
-              <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{desc(x)}</span>
-              <Link href={`/companies?filter=${encodeURIComponent(JSON.stringify({ tags_any: [x.id] }))}`} className="num text-[12px] hover:underline">{x.count} {t("tags.companies").toLowerCase()}</Link>
-              <Button size="icon-sm" variant="ghost" aria-label={t("common.delete")} onClick={() => setRemove(x)}><Trash2 /></Button>
-            </li>
-          ))}
-        </ul>
+        {data && !data.length ? <EmptyState title={t("tags.empty")} /> : (
+          <ul className="grid gap-2 p-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {sortByName(data).map((x) => (
+              <li key={x.id} className="flex min-w-0 items-center gap-2 rounded-md border border-border px-2.5 py-2" title={desc(x) || undefined}>
+                <button type="button" className="min-w-0 truncate" onClick={() => setEdit({ id: x.id, name_en: x.name_en, name_tr: x.name_tr, description_en: x.description_en ?? "",
+                  description_tr: x.description_tr ?? "", color: x.color })}><TagChip tag={x} /></button>
+                <Link href={`/companies?filter=${encodeURIComponent(JSON.stringify({ tags_any: [x.id] }))}`} className="num ml-auto shrink-0 text-[12px] text-muted hover:underline">{x.count}</Link>
+                <Button size="icon-sm" variant="ghost" aria-label={t("common.delete")} onClick={() => setRemove(x)}><Trash2 /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
+      {suggestions.length ? (
+        <Card className="mt-4">
+          <CardHeader title={t("tags.suggestions")} description={t("tags.suggestionsHint")} />
+          <div className="flex flex-wrap gap-1.5 p-3">
+            {suggestions.map(([en, tr]) => (
+              <Button key={en} size="sm" variant="secondary" onClick={() => setEdit({ ...EMPTY, name_en: en, name_tr: tr })}>+ {locale === "tr" ? tr : en}</Button>
+            ))}
+          </div>
+        </Card>
+      ) : null}
       <Dialog open={edit !== null} onOpenChange={(v) => !v && setEdit(null)} title={edit?.id ? t("common.edit") : t("tags.new")} wide
         footer={<><Button onClick={() => setEdit(null)}>{t("common.cancel")}</Button><Button variant="primary" disabled={!valid} onClick={save}>{t("common.save")}</Button></>}>
         {edit ? (

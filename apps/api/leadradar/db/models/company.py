@@ -89,6 +89,11 @@ class Company(Base, TimestampMixin):
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Soft delete ("trash"): hidden everywhere, restorable, purged after 30 days.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    # Data-quality review: None = not checked, "ok", "hold" (waiting for the administrator,
+    # hidden from lists) or "approved" (kept by the administrator, never held again).
+    quality_status: Mapped[str | None] = mapped_column(String(16), index=True)
+    quality_reasons: Mapped[list[str]] = mapped_column(ARRAY(String(32)), nullable=False, default=list,
+                                                       server_default="{}")
     is_chain: Mapped[bool | None] = mapped_column(Boolean)
     permanently_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     rejected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -294,3 +299,14 @@ class CompanySnapshot(Base):
     company_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"))
     data: Mapped[dict] = mapped_column(JSONB, nullable=False)
     taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ImportBlock(Base):
+    """Source records rejected in the data-quality review; imports skip them."""
+
+    __tablename__ = "import_blocklist"
+
+    source: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source_key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -47,6 +47,15 @@ def schedule_initial_import(db) -> list[str]:  # type: ignore[no-untyped-def]
     return scheduled
 
 
+def schedule_quality_scan(db) -> bool:  # type: ignore[no-untyped-def]
+    """Review existing companies once after the data-quality feature is installed."""
+    if get_setting(db, "quality.initial_scan_scheduled"):
+        return False
+    queue.enqueue(db, "quality_scan", "Data-quality review of existing companies", {}, idempotency_key="quality_scan")
+    set_setting(db, "quality.initial_scan_scheduled", True, admin=False)
+    return True
+
+
 def _due(db, name: str, every: timedelta) -> bool:  # type: ignore[no-untyped-def]
     row = db.get(SchedulerLock, name)
     now = queue.now()

@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import { Copy, Download, FileUp, Filter as FilterIcon, Plus, Save, Search, Trash2 } from "lucide-react";
+import { Copy, Download, FileUp, Filter as FilterIcon, Plus, Save, Search, ShieldAlert, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Badge, Card, EmptyState } from "@/components/ui/misc";
 import { Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/overlay";
+import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useCrmStatusOptions, useLocalizedName, useSortByName, useTags } from "@/hooks/use-catalog";
 import { api, download } from "@/lib/api";
@@ -35,6 +36,8 @@ function CompaniesView() {
   const sortTags = useSortByName();
   const tagName = useLocalizedName();
   const statusOptions = useCrmStatusOptions();
+  const { data: quality } = useApi<{ counts: Record<string, number> }>(["quality", "count"], "/companies/quality/items?page_size=1");
+  const held = quality?.counts.all ?? 0;
   // The list state lives in the URL, so returning from a company page (Back) restores it.
   const initial = useMemo(() => {
     let f: CompanyFilter = {};
@@ -45,7 +48,7 @@ function CompaniesView() {
   }, []);
   const [filter, setFilter] = useState<CompanyFilter>(initial.filter);
   const [q, setQ] = useState(initial.filter.q ?? "");
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useAccountPref("companies.showFilters", false);
   const [page, setPage] = useState(initial.page);
   const [sort, setSort] = useState(initial.sort);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -168,6 +171,9 @@ function CompaniesView() {
         description={t("companies.subtitle")}
         actions={
           <>
+            <Button size="sm" asChild>
+              <Link href="/companies/review"><ShieldAlert />{t("quality.title")}{held ? <span className="num rounded-sm bg-warning/15 px-1 text-[11px] text-warning">{held}</span> : null}</Link>
+            </Button>
             <Button size="sm" asChild><Link href="/companies/duplicates"><Copy />{t("companies.duplicates")}</Link></Button>
             <Button size="sm" onClick={() => setTrashOpen(true)}><Trash2 />{t("companies.trash.title")}</Button>
             <Button size="sm" onClick={() => setCsvOpen(true)}><FileUp />{t("companies.importCsv")}</Button>

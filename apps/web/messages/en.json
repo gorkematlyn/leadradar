@@ -154,7 +154,13 @@
     "clearWarnings": "Clear warnings",
     "clearWarningsConfirm": "Clear the warnings? They are marked as read and the failed-job counter restarts from now. Job records are not deleted.",
     "warningsCleared": "Warnings cleared",
-    "warningsInfo": "Warnings disappear when the related job is retried, cancelled or deleted, or when you clear them."
+    "warningsInfo": "Warnings disappear when the related job is retried, cancelled or deleted, or when you clear them.",
+    "byCountry": "{metric} by country",
+    "byCountryInfo": "Click a figure above to see how it is distributed over countries.",
+    "noData": "No data yet.",
+    "noCountry": "No country",
+    "showLess": "Show less",
+    "showAllCountries": "Show all {count} countries"
   },
   "quickAudit": {
     "title": "Quick Audit",
@@ -218,7 +224,8 @@
       "partial": "Partly completed",
       "failed": "Failed",
       "cancelled": "Cancelled",
-      "disabled": "Disabled"
+      "disabled": "Disabled",
+      "imported": "Imported"
     },
     "runStatuses": {
       "queued": "Queued",
@@ -264,7 +271,32 @@
     "startedWithoutSite": "Businesses without a website are included.",
     "startedOnlyWithSite": "Only businesses with a website are added.",
     "startedProgress": "The map data is downloaded region by region in the background; you can follow the progress on this page and on the Overview. You may close the browser.",
-    "goToCompanies": "Go to Companies"
+    "goToCompanies": "Go to Companies",
+    "sourceOsm": "Map data (OpenStreetMap)",
+    "sourceApify": "Search with Apify",
+    "storage": "Map files on the worker: {files} ({size}).",
+    "storageUnknown": "The discovery worker has not reported its map files yet.",
+    "storagePartial": "{count} unfinished download(s) kept to resume",
+    "storageInfo": "Downloaded OpenStreetMap files are deleted automatically after each region is processed. An unfinished download (.part) is kept so that a retry can resume it; leftovers are removed after 24 hours.",
+    "apifyTitle": "Search with Apify",
+    "apifyHelp": "Runs a configured Apify Actor (for example a Google Maps search) with the terms and location you enter. Found businesses are added to Companies.",
+    "apifyDedup": "Businesses that already exist (from OpenStreetMap or earlier runs) are matched by website, phone or name and location, so they are not added twice. New records go through the data-quality check.",
+    "apifySetupTitle": "Apify is not ready yet",
+    "apifyStepEnable": "Enable Apify",
+    "apifyStepToken": "Save your Apify API token",
+    "apifyStepActor": "Add and enable an Actor with purpose “discovery”",
+    "apifyOpenSettings": "Apify settings",
+    "apifySearch": "New search",
+    "apifyCountry": "Country of the results",
+    "apifyCountryInfo": "Assigned to the companies found (the search location itself is set in the Actor fields).",
+    "apifyIndustry": "Industry of the results",
+    "apifyIndustryInfo": "Assigned to the companies found; they are marked for review because the Actor does not confirm the industry.",
+    "apifyKeyInfo": "Actor input field. Default: {value}. Lists can be entered comma-separated.",
+    "apifyRun": "Start search",
+    "apifyLimits": "Limits: up to {items} results, at most {cost} USD per run (and your budgets).",
+    "apifyRuns": "Recent Apify searches",
+    "apifyImported": "{count} imported",
+    "apifyQueued": "Search started. Results appear in Companies when it finishes."
   },
   "companies": {
     "title": "Companies",
@@ -763,7 +795,8 @@
     "latestReports": "Latest reports",
     "moreReports": "+{count} more",
     "adsByPlatform": "Ads by platform (latest research)",
-    "empty": "No companies in the pipeline yet."
+    "empty": "No companies in the pipeline yet.",
+    "companyCard": "Company"
   },
   "analysisStatus": {
     "not_analyzed": "Not analyzed",
@@ -978,7 +1011,9 @@
     "descriptionEn": "Description (English)",
     "descriptionTr": "Description (Turkish)",
     "bilingualInfo": "Each tag has an English and a Turkish name. Both names belong to the same tag: filters use the tag itself, so it works in either language.",
-    "bothRequired": "Enter the name in both languages."
+    "bothRequired": "Enter the name in both languages.",
+    "suggestions": "Suggestions",
+    "suggestionsHint": "Click to create the tag in both languages. Tags you already have are not shown."
   },
   "jobs": {
     "title": "Background Jobs",
@@ -1221,7 +1256,12 @@
       "deleteTitle": "Delete “{name}”",
       "moveCompanies": "{count, plural, one {# company is} other {# companies are}} in this status. Move them to:",
       "deleteEmpty": "No company is in this status. It can be deleted safely."
-    }
+    },
+    "retentionQueued": "Cleanup started. You can follow it on the Background Jobs page.",
+    "integrations": "Integrations",
+    "integrationsHint": "Apify (token, budgets and Actors) is configured under Data Sources → Apify.",
+    "openApify": "Open Apify settings",
+    "domainFormatHint": "Enter host names like leadradar.example.com — https:// and trailing slashes are removed automatically. The address you are using now must stay in the allowed list."
   },
   "notifications": {
     "title": "Notifications",
@@ -1280,6 +1320,56 @@
     "invalid_placeholder": "Only '{query}', '{domain}' and '{country}' can be used as placeholders.",
     "invalid_category_limits": "Category limits must be between 0 and 100 and add up to at most 100.",
     "invalid_thresholds": "Thresholds must be ordered: high priority > strong potential > requires review (0–100).",
-    "invalid_weights": "Weights must be between 0 and 100."
+    "invalid_weights": "Weights must be between 0 and 100.",
+    "invalid_host_value": "“{value}” is not a valid host name. Enter it like app.example.com (https:// and a trailing / are removed automatically).",
+    "invalid_origin_value": "“{value}” is not a valid address. Enter it like https://reports.example.com (without a path).",
+    "invalid_setting": "Invalid value: {detail}",
+    "allowed_hosts_missing_current": "The address you are using now ({value}) must be in the list, otherwise you would lock yourself out. Add it and save again."
+  },
+  "duplicates": {
+    "merged": "{count, plural, one {# record merged} other {# records merged}}",
+    "dismissed": "Marked as different businesses",
+    "groupTitle": "{count} similar records",
+    "reasons": {
+      "same_domain": "Same website",
+      "same_phone": "Same phone",
+      "similar_name": "Similar name"
+    },
+    "mergeSelected": "Merge {count} into primary",
+    "notDuplicates": "Different businesses",
+    "primary": "Primary",
+    "primaryInfo": "The record that is kept. The other checked records are merged into it: their CRM history, notes, audits and sources move to the primary record.",
+    "include": "Include",
+    "mergeTitle": "Merge records",
+    "mergeConfirm": "Merge {count} record(s) into “{name}”? This cannot be undone.",
+    "dismissConfirm": "These records will no longer be suggested as duplicates of each other.",
+    "help": "Records that probably describe the same business are grouped. Common causes: the business is mapped twice in OpenStreetMap (e.g. as a point and as a building), it has several branches with the same name or website, or it was added from more than one source. Click a name to see the complete company card without leaving this page. Branches at different addresses are usually separate businesses: mark them as different."
+  },
+  "quality": {
+    "title": "Records to check",
+    "subtitle": "Imported records with too little data. They stay hidden from Companies until you decide.",
+    "rescan": "Check again",
+    "help": "A record is held when its name is meaningless (only symbols, digits or one character) or when it has no website, e-mail or social profile. Approve: it joins Companies and is never held again. Reject: it is deleted permanently and will not be imported again.",
+    "reasons": {
+      "invalid_name": "Invalid name",
+      "no_contact_channel": "No website, e-mail or social profile"
+    },
+    "approveSelected": "Approve {count}",
+    "rejectSelected": "Reject {count}",
+    "approveAll": "Approve all ({count})",
+    "rejectAll": "Reject all ({count})",
+    "empty": "Nothing to check.",
+    "online": "Online presence",
+    "reason": "Reason",
+    "socials": "{count} social",
+    "approve": "Approve",
+    "reject": "Reject",
+    "rejectConfirm": "Permanently delete {count} record(s)? They will not be imported again. This cannot be undone.",
+    "approveConfirm": "Add {count} record(s) to Companies?",
+    "approved": "{count} added to Companies",
+    "rejected": "{count} deleted",
+    "rejectQueued": "Deletion started in the background.",
+    "scanQueued": "Check started in the background.",
+    "waiting": "{count} imported records are waiting for your check"
   }
 }

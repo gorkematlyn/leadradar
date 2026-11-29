@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pyotp
 import segno
@@ -102,7 +103,8 @@ def _user_view(user: User, db: Session) -> dict:
             "totp_enabled": user.totp_enabled, "locale": pref.locale if pref else "en",
             "theme": pref.theme if pref else "system",
             "table_preferences": pref.table_preferences if pref else {},
-            "sidebar_collapsed": pref.sidebar_collapsed if pref else False}
+            "sidebar_collapsed": pref.sidebar_collapsed if pref else False,
+            "ui": (pref.ui or {}) if pref else {}}
 
 
 @router.get("/state")
@@ -328,6 +330,8 @@ class PreferencesIn(BaseModel):
     table_preferences: dict | None = None
     sidebar_collapsed: bool | None = None
     display_name: str | None = Field(default=None, max_length=200)
+    # Partial update of account-wide interface choices; a null value removes the key.
+    ui: dict[str, Any] | None = None
 
 
 @router.put("/preferences")
@@ -346,6 +350,12 @@ def update_preferences(body: PreferencesIn, p: Principal = Depends(current_princ
         pref.table_preferences = body.table_preferences
     if body.sidebar_collapsed is not None:
         pref.sidebar_collapsed = body.sidebar_collapsed
+    if body.ui is not None:
+        merged = {**(pref.ui or {}), **body.ui}
+        merged = {k: v for k, v in merged.items() if v is not None and len(str(k)) <= 64}
+        if len(str(merged)) > 10_000:
+            raise HTTPException(400, "too_large")
+        pref.ui = merged
     if body.display_name:
         p.user.display_name = body.display_name
     db.flush()

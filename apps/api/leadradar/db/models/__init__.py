@@ -48,6 +48,7 @@ from leadradar.db.models.company import (  # noqa: F401
     CrmActivity,
     CrmStatus,
     DuplicateCandidate,
+    ImportBlock,
     MergeHistory,
     SocialProfile,
     SuppressionEntry,

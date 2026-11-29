@@ -154,7 +154,13 @@
     "clearWarnings": "Uyarıları temizle",
     "clearWarningsConfirm": "Uyarılar temizlensin mi? Okundu olarak işaretlenir ve başarısız iş sayacı şu andan itibaren yeniden başlar. İş kayıtları silinmez.",
     "warningsCleared": "Uyarılar temizlendi",
-    "warningsInfo": "İlgili iş yeniden denendiğinde, iptal edildiğinde veya silindiğinde ya da siz temizlediğinizde uyarılar kaybolur."
+    "warningsInfo": "İlgili iş yeniden denendiğinde, iptal edildiğinde veya silindiğinde ya da siz temizlediğinizde uyarılar kaybolur.",
+    "byCountry": "Ülkelere göre: {metric}",
+    "byCountryInfo": "Ülkelere dağılımını görmek için yukarıdaki sayılardan birine tıklayın.",
+    "noData": "Henüz veri yok.",
+    "noCountry": "Ülke yok",
+    "showLess": "Daha az göster",
+    "showAllCountries": "{count} ülkenin tümünü göster"
   },
   "quickAudit": {
     "title": "Hızlı Denetim",
@@ -218,7 +224,8 @@
       "partial": "Kısmen tamamlandı",
       "failed": "Başarısız",
       "cancelled": "İptal edildi",
-      "disabled": "Devre dışı"
+      "disabled": "Devre dışı",
+      "imported": "Aktarıldı"
     },
     "runStatuses": {
       "queued": "Sırada",
@@ -264,7 +271,32 @@
     "startedWithoutSite": "Web sitesi olmayan işletmeler de eklenecek.",
     "startedOnlyWithSite": "Yalnızca web sitesi olan işletmeler eklenecek.",
     "startedProgress": "Harita verisi arka planda bölge bölge indirilir; ilerlemeyi bu sayfada ve Genel bakış’ta izleyebilirsiniz. Tarayıcıyı kapatabilirsiniz.",
-    "goToCompanies": "Şirketlere git"
+    "goToCompanies": "Şirketlere git",
+    "sourceOsm": "Harita verisi (OpenStreetMap)",
+    "sourceApify": "Apify ile ara",
+    "storage": "İşçideki harita dosyaları: {files} ({size}).",
+    "storageUnknown": "Keşif işçisi harita dosyalarını henüz bildirmedi.",
+    "storagePartial": "devam ettirmek için {count} yarım indirme tutuluyor",
+    "storageInfo": "İndirilen OpenStreetMap dosyaları her bölge işlendikten sonra otomatik silinir. Yarım kalan indirme (.part), yeniden denemede kaldığı yerden devam etmek için tutulur; artıklar 24 saat sonra silinir.",
+    "apifyTitle": "Apify ile ara",
+    "apifyHelp": "Ayarlanmış bir Apify Actor’ünü (örneğin Google Maps araması) girdiğiniz ifade ve konumla çalıştırır. Bulunan işletmeler Şirketler’e eklenir.",
+    "apifyDedup": "Zaten var olan işletmeler (OpenStreetMap’ten veya önceki aramalardan) web sitesi, telefon ya da ad ve konum üzerinden eşleştirilir; iki kez eklenmez. Yeni kayıtlar veri kalitesi kontrolünden geçer.",
+    "apifySetupTitle": "Apify henüz hazır değil",
+    "apifyStepEnable": "Apify’ı etkinleştirin",
+    "apifyStepToken": "Apify API jetonunuzu kaydedin",
+    "apifyStepActor": "Amacı “keşif” olan bir Actor ekleyip etkinleştirin",
+    "apifyOpenSettings": "Apify ayarları",
+    "apifySearch": "Yeni arama",
+    "apifyCountry": "Sonuçların ülkesi",
+    "apifyCountryInfo": "Bulunan şirketlere atanır (aramanın konumu Actor alanlarında belirlenir).",
+    "apifyIndustry": "Sonuçların sektörü",
+    "apifyIndustryInfo": "Bulunan şirketlere atanır; Actor sektörü doğrulamadığı için inceleme adayı olarak işaretlenir.",
+    "apifyKeyInfo": "Actor giriş alanı. Varsayılan: {value}. Listeler virgülle ayrılarak girilebilir.",
+    "apifyRun": "Aramayı başlat",
+    "apifyLimits": "Sınırlar: en fazla {items} sonuç, çalıştırma başına en fazla {cost} USD (ve bütçeleriniz).",
+    "apifyRuns": "Son Apify aramaları",
+    "apifyImported": "{count} eklendi",
+    "apifyQueued": "Arama başladı. Bittiğinde sonuçlar Şirketler’de görünür."
   },
   "companies": {
     "title": "Şirketler",
@@ -763,7 +795,8 @@
     "latestReports": "Son raporlar",
     "moreReports": "+{count} daha fazla",
     "adsByPlatform": "Platforma göre reklamlar (son araştırma)",
-    "empty": "CRM sürecinde henüz şirket yok."
+    "empty": "CRM sürecinde henüz şirket yok.",
+    "companyCard": "Şirket"
   },
   "analysisStatus": {
     "not_analyzed": "Analiz edilmedi",
@@ -978,7 +1011,9 @@
     "descriptionEn": "Açıklama (İngilizce)",
     "descriptionTr": "Açıklama (Türkçe)",
     "bilingualInfo": "Her etiketin bir İngilizce bir de Türkçe adı vardır. İki ad da aynı etikete aittir: filtreler etiketin kendisini kullandığından her iki dilde de çalışır.",
-    "bothRequired": "Adı her iki dilde de girin."
+    "bothRequired": "Adı her iki dilde de girin.",
+    "suggestions": "Öneriler",
+    "suggestionsHint": "Etiketi iki dilde oluşturmak için tıklayın. Zaten eklediğiniz etiketler gösterilmez."
   },
   "jobs": {
     "title": "Arka Plan İşleri",
@@ -1221,7 +1256,12 @@
       "deleteTitle": "“{name}” silinsin",
       "moveCompanies": "Bu durumda {count} şirket var. Şu duruma taşınsın:",
       "deleteEmpty": "Bu durumda şirket yok; güvenle silinebilir."
-    }
+    },
+    "retentionQueued": "Temizlik başlatıldı. Arka Plan İşleri sayfasından izleyebilirsiniz.",
+    "integrations": "Entegrasyonlar",
+    "integrationsHint": "Apify (jeton, bütçeler ve Actor’ler) Veri Kaynakları → Apify bölümünden ayarlanır.",
+    "openApify": "Apify ayarlarını aç",
+    "domainFormatHint": "Alan adlarını leadradar.ornek.com biçiminde girin — https:// ve sondaki / otomatik kaldırılır. Şu anda kullandığınız adres izinli listede kalmalıdır."
   },
   "notifications": {
     "title": "Bildirimler",
@@ -1280,6 +1320,56 @@
     "invalid_placeholder": "Yer tutucu olarak yalnızca '{query}', '{domain}' ve '{country}' kullanılabilir.",
     "invalid_category_limits": "Kategori sınırları 0–100 arasında olmalı ve toplamı en fazla 100 olmalıdır.",
     "invalid_thresholds": "Eşikler sıralı olmalıdır: yüksek öncelik > güçlü potansiyel > inceleme gerekli (0–100).",
-    "invalid_weights": "Ağırlıklar 0 ile 100 arasında olmalıdır."
+    "invalid_weights": "Ağırlıklar 0 ile 100 arasında olmalıdır.",
+    "invalid_host_value": "“{value}” geçerli bir alan adı değil. leadradar.ornek.com biçiminde girin (https:// ve sondaki / otomatik kaldırılır).",
+    "invalid_origin_value": "“{value}” geçerli bir adres değil. https://raporlar.ornek.com biçiminde, yol eklemeden girin.",
+    "invalid_setting": "Geçersiz değer: {detail}",
+    "allowed_hosts_missing_current": "Şu anda kullandığınız adres ({value}) listede olmalı; aksi halde uygulamaya erişiminiz kesilir. Ekleyip yeniden kaydedin."
+  },
+  "duplicates": {
+    "merged": "{count} kayıt birleştirildi",
+    "dismissed": "Farklı işletmeler olarak işaretlendi",
+    "groupTitle": "{count} benzer kayıt",
+    "reasons": {
+      "same_domain": "Aynı web sitesi",
+      "same_phone": "Aynı telefon",
+      "similar_name": "Benzer ad"
+    },
+    "mergeSelected": "{count} kaydı ana kayda birleştir",
+    "notDuplicates": "Farklı işletmeler",
+    "primary": "Ana kayıt",
+    "primaryInfo": "Korunacak kayıt. İşaretli diğer kayıtlar buna birleştirilir: CRM geçmişleri, notları, denetimleri ve kaynakları ana kayda taşınır.",
+    "include": "Dahil",
+    "mergeTitle": "Kayıtları birleştir",
+    "mergeConfirm": "{count} kayıt “{name}” kaydına birleştirilsin mi? Bu işlem geri alınamaz.",
+    "dismissConfirm": "Bu kayıtlar artık birbirinin kopyası olarak önerilmeyecek.",
+    "help": "Muhtemelen aynı işletmeyi anlatan kayıtlar gruplanır. Sık nedenler: işletme OpenStreetMap’te iki kez işaretlenmiştir (ör. hem nokta hem bina olarak), aynı ad veya web sitesiyle birden fazla şubesi vardır ya da birden fazla kaynaktan eklenmiştir. Bu sayfadan ayrılmadan şirket kartının tamamını görmek için ada tıklayın. Farklı adreslerdeki şubeler genellikle ayrı işletmedir: bunları farklı olarak işaretleyin."
+  },
+  "quality": {
+    "title": "Kontrol edilecek kayıtlar",
+    "subtitle": "Verisi çok az olan içe aktarılmış kayıtlar. Siz karar verene kadar Şirketler’de görünmezler.",
+    "rescan": "Yeniden kontrol et",
+    "help": "Adı anlamsız olan (yalnızca işaret, rakam veya tek karakter) ya da web sitesi, e-postası ve sosyal profili olmayan kayıtlar bekletilir. Onayla: kayıt Şirketler’e eklenir ve bir daha bekletilmez. Reddet: kayıt kalıcı olarak silinir ve bir daha içe aktarılmaz.",
+    "reasons": {
+      "invalid_name": "Geçersiz ad",
+      "no_contact_channel": "Web sitesi, e-posta veya sosyal profil yok"
+    },
+    "approveSelected": "{count} kaydı onayla",
+    "rejectSelected": "{count} kaydı reddet",
+    "approveAll": "Tümünü onayla ({count})",
+    "rejectAll": "Tümünü reddet ({count})",
+    "empty": "Kontrol edilecek kayıt yok.",
+    "online": "Çevrimiçi varlık",
+    "reason": "Neden",
+    "socials": "{count} sosyal",
+    "approve": "Onayla",
+    "reject": "Reddet",
+    "rejectConfirm": "{count} kayıt kalıcı olarak silinsin mi? Bir daha içe aktarılmazlar. Bu işlem geri alınamaz.",
+    "approveConfirm": "{count} kayıt Şirketler’e eklensin mi?",
+    "approved": "{count} kayıt Şirketler’e eklendi",
+    "rejected": "{count} kayıt silindi",
+    "rejectQueued": "Silme işlemi arka planda başladı.",
+    "scanQueued": "Kontrol arka planda başladı.",
+    "waiting": "İçe aktarılan {count} kayıt kontrolünüzü bekliyor"
   }
 }

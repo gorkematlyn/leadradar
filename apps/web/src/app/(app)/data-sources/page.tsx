@@ -340,7 +340,11 @@ function ApifyTab() {
 
 export default function DataSourcesPage() {
   const t = useTranslations();
-  const [tab, setTab] = useState("industries");
+  // ?tab=apify (links from Discovery and Settings) opens a specific tab.
+  const [tab, setTab] = useState(() => {
+    const p = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+    return p && ["industries", "providers", "apify"].includes(p) ? p : "industries";
+  });
   return (
     <>
       <PageHeader title={t("dataSources.title")} description={t("dataSources.subtitle")} actions={<Button size="sm" asChild><Link href="/companies/duplicates"><Copy />{t("dataSources.duplicates")}</Link></Button>} />

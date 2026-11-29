@@ -64,6 +64,7 @@ DEFS: list[SettingDef] = [
     SettingDef("discovery.initial_countries", ["TR", "NL", "DE", "GB", "US"], "list", "discovery"),
     SettingDef("discovery.initial_import_scheduled", False, "bool", "internal"),
     SettingDef("ui.warnings_cleared_at", None, "str", "internal"),
+    SettingDef("quality.initial_scan_scheduled", False, "bool", "internal"),
     SettingDef("discovery.priority_countries", ["TR", "NL", "DE", "GB", "US"], "list", "discovery"),
     # Scoring
     SettingDef("scoring.excluded_domains", [], "list", "scoring"),
@@ -104,14 +105,14 @@ def _coerce(d: SettingDef, value: Any) -> Any:
             raise ValueError(f"{d.key} must be a list")
         v = [str(x).strip() for x in value if str(x).strip()]
         if d.kind == "hosts":
-            from leadradar.core.origins import normalize_host
+            from leadradar.core.origins import host_from_input
 
-            v = [normalize_host(h) for h in v]
+            v = [host_from_input(h) for h in v]
         return v
     elif d.kind == "origin":
-        from leadradar.core.origins import validate_origin
+        from leadradar.core.origins import origin_from_input
 
-        return validate_origin(str(value)) if str(value).strip() else None
+        return origin_from_input(str(value)) if str(value).strip() else None
     else:
         return str(value)
     if d.min is not None and v < d.min:

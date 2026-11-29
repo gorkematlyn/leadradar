@@ -77,6 +77,34 @@ def validate_origin(origin: str) -> str:
     return f"{parts.scheme}://{normalize_host(parts.netloc)}"
 
 
+def host_from_input(value: str) -> str:
+    """Accept what administrators naturally paste ("https://app.example.com/", "app.example.com")
+    and return the bare host. Raises ValueError("invalid_host:<value>") otherwise."""
+    raw = value.strip()
+    text = raw
+    if "://" in text:
+        text = urlsplit(text).netloc
+    text = text.split("/")[0].rstrip(".")
+    try:
+        return normalize_host(text)
+    except (HostValidationError, ValueError) as exc:
+        raise ValueError(f"invalid_host:{raw}") from exc
+
+
+def origin_from_input(value: str) -> str:
+    """Accept "reports.example.com", "https://reports.example.com/" etc.; https is assumed when the
+    scheme is missing. Raises ValueError("invalid_origin:<value>") otherwise."""
+    raw = value.strip()
+    text = raw if "://" in raw else f"https://{raw}"
+    parts = urlsplit(text)
+    if parts.path.rstrip("/") or parts.query or parts.fragment:
+        raise ValueError(f"invalid_origin:{raw}")
+    try:
+        return validate_origin(f"{parts.scheme}://{parts.netloc}")
+    except (HostValidationError, ValueError) as exc:
+        raise ValueError(f"invalid_origin:{raw}") from exc
+
+
 def is_trusted_proxy(peer: str | None) -> bool:
     if not peer:
         return False

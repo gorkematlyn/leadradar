@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 import psutil
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session, aliased
@@ -58,15 +58,34 @@ def now() -> datetime:
 
 @router.get("/dashboard")
 def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
-    base = select(func.count()).select_from(Company).where(Company.merged_into_id.is_(None), Company.archived.is_(False),
-                                                          Company.deleted_at.is_(None))
-    total = db.scalar(base)
-    qualified = db.scalar(base.where(Company.crm_status.in_(["qualified", "shortlisted", "contacted", "replied",
-                                                             "meeting", "proposal_sent"])))
-    high = db.scalar(base.where(Company.score_classification == "high_priority", Company.do_not_contact.is_(False)))
-    review = db.scalar(select(func.count()).select_from(WebsiteAudit).join(Company, Company.id == WebsiteAudit.company_id)
-                       .where(WebsiteAudit.status == "action_required", Company.deleted_at.is_(None)))
-    completed = db.scalar(select(func.count()).select_from(WebsiteAudit).where(WebsiteAudit.status == "completed"))
+    visible = (Company.merged_into_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None),
+               Company.quality_status.is_distinct_from("hold"))
+    # "Qualified" = every active, non-closing status after "New" (statuses are editable).
+    active = [s.key for s in db.scalars(select(CrmStatus).where(CrmStatus.is_terminal.is_(False),
+                                                                CrmStatus.key.notin_(["new", "do_not_contact", "archived"])))]
+    company_metrics = {
+        "total_companies": (),
+        "qualified_leads": (Company.crm_status.in_(active),),
+        "high_priority": (Company.score_classification == "high_priority", Company.do_not_contact.is_(False)),
+    }
+    by_country: dict[str, list[dict]] = {}
+    values: dict[str, int] = {}
+    for key, extra in company_metrics.items():
+        rows = db.execute(select(Company.country_iso2, func.count()).where(*visible, *extra)
+                          .group_by(Company.country_iso2).order_by(func.count().desc())).all()
+        by_country[key] = [{"country": c, "count": n} for c, n in rows]
+        values[key] = sum(n for _, n in rows)
+    for key, status in (("requires_review", "action_required"), ("completed_audits", "completed")):
+        rows = db.execute(select(Company.country_iso2, func.count()).select_from(WebsiteAudit)
+                          .join(Company, Company.id == WebsiteAudit.company_id)
+                          .where(WebsiteAudit.status == status, Company.deleted_at.is_(None))
+                          .group_by(Company.country_iso2).order_by(func.count().desc())).all()
+        by_country[key] = [{"country": c, "count": n} for c, n in rows]
+        values[key] = sum(n for _, n in rows)
+    total, qualified, high = values["total_companies"], values["qualified_leads"], values["high_priority"]
+    review, completed = values["requires_review"], values["completed_audits"]
+    held = db.scalar(select(func.count()).select_from(Company).where(Company.quality_status == "hold",
+                                                                     Company.deleted_at.is_(None)))
     running = db.scalar(select(func.count()).select_from(Job).where(Job.status == "running"))
     queued = db.scalar(select(func.count()).select_from(Job).where(Job.status == "queued"))
     since = now() - timedelta(days=1)
@@ -78,7 +97,7 @@ def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) ->
             pass
     failed_24h = db.scalar(select(func.count()).select_from(Job).where(Job.status.in_(["failed", "dead"]),
                                                                         Job.finished_at >= since))
-    top = db.scalars(select(Company).where(Company.merged_into_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None),
+    top = db.scalars(select(Company).where(Company.merged_into_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
                                            Company.do_not_contact.is_(False), Company.effective_lead_score.isnot(None))
                      .order_by(Company.effective_lead_score.desc(), Company.confidence_score.desc().nulls_last()).limit(8)).all()
     recent = db.execute(select(CrmActivity, Company.name).join(Company, Company.id == CrmActivity.company_id)
@@ -91,7 +110,8 @@ def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) ->
     return {
         "metrics": {"total_companies": total, "qualified_leads": qualified, "high_priority": high,
                     "requires_review": review, "completed_audits": completed, "running_jobs": running,
-                    "queued_jobs": queued, "failed_jobs_24h": failed_24h},
+                    "queued_jobs": queued, "failed_jobs_24h": failed_24h, "quality_hold": held},
+        "by_country": by_country,
         "top_opportunities": [{"id": str(c.id), "name": c.name, "score": c.effective_lead_score,
                                "confidence": c.confidence_score, "country": c.country_iso2,
                                "classification": c.score_classification} for c in top],
@@ -287,8 +307,25 @@ class SettingsIn(BaseModel):
 
 
 @router.put("/settings")
-def put_settings(body: SettingsIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+def put_settings(body: SettingsIn, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
     changed = []
+    hosts = body.values.get("security.allowed_hosts")
+    if isinstance(hosts, list) and [h for h in hosts if str(h).strip()]:
+        # Never let the administrator lock themselves out: the host in use must stay allowed.
+        from leadradar.core.app_settings import _coerce
+        from leadradar.core.origins import resolve_request_origin
+
+        try:
+            cleaned = _coerce(DEF_BY_KEY["security.allowed_hosts"], hosts)
+        except ValueError as exc:
+            raise HTTPException(400, f"invalid_value:security.allowed_hosts:{exc}") from exc
+        try:
+            current = resolve_request_origin({k.lower(): v for k, v in request.headers.items()},
+                                             request.client.host if request.client else None, []).host
+        except ValueError:
+            current = None
+        if current and current not in cleaned and current.rsplit(":", 1)[0] not in cleaned:
+            raise HTTPException(400, f"allowed_hosts_missing_current:{current.rsplit(':', 1)[0]}")
     for key, value in body.values.items():
         d = DEF_BY_KEY.get(key)
         if d is None or d.group == "internal":
@@ -674,6 +711,17 @@ def apify_actors(db: Session = Depends(get_db), _: User = Depends(current_user))
              "enabled": a.enabled} for a in db.scalars(select(ApifyActorConfig).order_by(ApifyActorConfig.name))]
 
 
+@router.get("/apify/status")
+def apify_status(db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
+    """What Discovery needs to offer an Apify search: is it set up, and which Actors can run."""
+    actors = [a for a in db.scalars(select(ApifyActorConfig).order_by(ApifyActorConfig.name))
+              if a.enabled and a.purpose == "discovery"]
+    return {"enabled": bool(get_setting(db, "apify.enabled")), "token_set": bool(get_setting(db, "apify.token")),
+            "actors": [{"id": str(a.id), "name": a.name, "actor_id": a.actor_id, "input_template": a.input_template,
+                        "allowed_input_keys": a.allowed_input_keys, "max_items": a.max_items,
+                        "max_cost_usd": float(a.max_cost_usd)} for a in actors]}
+
+
 @router.post("/apify/actors")
 def create_actor(body: ApifyActorIn, db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
     if len(str(body.input_template)) > 10_000:
@@ -876,7 +924,7 @@ def recalc_all(profile_key: str | None = None, db: Session = Depends(get_db), us
 
 @router.get("/crm/statuses")
 def crm_statuses(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
-    counts = dict(db.execute(select(Company.crm_status, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None))
+    counts = dict(db.execute(select(Company.crm_status, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
                              .group_by(Company.crm_status)).all())
     return [{"key": s.key, "name_en": s.name_en, "name_tr": s.name_tr, "sort_order": s.sort_order,
              "is_terminal": s.is_terminal, "show_in_pipeline": s.show_in_pipeline, "is_system": s.is_system,
@@ -966,7 +1014,7 @@ def delete_crm_status(key: str, move_to: str | None = None, db: Session = Depend
 def pipeline(per_column: int = Query(30, le=100), db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
     cols: dict[str, list[dict]] = {}
     for s in db.scalars(select(CrmStatus).where(CrmStatus.show_in_pipeline.is_(True)).order_by(CrmStatus.sort_order)):
-        rows = db.scalars(select(Company).where(Company.crm_status == s.key, Company.merged_into_id.is_(None), Company.deleted_at.is_(None),
+        rows = db.scalars(select(Company).where(Company.crm_status == s.key, Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
                                                 Company.archived.is_(False))
                           .order_by(Company.updated_at.desc()).limit(per_column)).all()
         cols[s.key] = [{"id": str(c.id), "name": c.name, "score": c.effective_lead_score, "country": c.country_iso2,
@@ -985,7 +1033,7 @@ def pipeline_table(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, 
     if status:
         keys = [k for k in keys if k == status]
     base = select(Company).where(Company.crm_status.in_(keys), Company.merged_into_id.is_(None),
-                                 Company.archived.is_(False), Company.deleted_at.is_(None))
+                                 Company.archived.is_(False), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(base.order_by(Company.effective_lead_score.desc().nulls_last(), Company.name)
                       .offset((page - 1) * page_size).limit(page_size)).all()

@@ -158,7 +158,7 @@ def handle_extract_import(ctx: JobContext) -> dict:
         ctx.log("info", "download verified", path=os.path.basename(path))
         ctx.progress("extract", 0, None)  # total unknown: no fabricated percentage
         stats = {"matched": 0, "created": 0, "updated": 0, "unchanged": 0, "matched_existing": 0,
-                 "duplicate_candidates": 0, "skipped_no_name": 0, "skipped_no_website": 0}
+                 "duplicate_candidates": 0, "skipped_no_name": 0, "skipped_no_website": 0, "skipped_blocked": 0}
         with_no_site = bool(p.get("include_without_website", False))
         resume_after = int(ctx.checkpoint_data.get("processed", 0))
         processed = 0
@@ -176,7 +176,7 @@ def handle_extract_import(ctx: JobContext) -> dict:
                         continue
                     out = upsert_record(db, rec, suppression)
                     key = {"created": "created", "updated": "updated", "unchanged": "unchanged",
-                           "matched": "matched_existing"}[out.action]
+                           "matched": "matched_existing", "blocked": "skipped_blocked"}[out.action]
                     stats[key] += 1
                     stats["duplicate_candidates"] += out.duplicate_candidates
 
@@ -256,7 +256,7 @@ def handle_csv_import(ctx: JobContext) -> HandlerResult:
     if unknown or "name" not in mapping:
         raise PermanentJobError("invalid mapping: 'name' is required; unknown fields: " + ", ".join(sorted(unknown)))
     reader = csv.DictReader(io.StringIO(p["content"]), delimiter=p.get("delimiter") or ",")
-    stats = {"rows": 0, "created": 0, "updated": 0, "unchanged": 0, "matched_existing": 0, "errors": 0,
+    stats = {"rows": 0, "created": 0, "updated": 0, "unchanged": 0, "matched_existing": 0, "skipped_blocked": 0, "errors": 0,
              "duplicate_candidates": 0}
     errors: list[str] = []
     run_id = uuid.UUID(p["import_run_id"])
@@ -294,7 +294,7 @@ def handle_csv_import(ctx: JobContext) -> HandlerResult:
                     with db.begin_nested():
                         out = upsert_record(db, rec, suppression)
                     key = {"created": "created", "updated": "updated", "unchanged": "unchanged",
-                           "matched": "matched_existing"}[out.action]
+                           "matched": "matched_existing", "blocked": "skipped_blocked"}[out.action]
                     stats[key] += 1
                     stats["duplicate_candidates"] += out.duplicate_candidates
                 except Exception as exc:  # row-level errors are reported, not fatal

@@ -80,8 +80,8 @@ class RecordInput:
 
 @dataclass
 class UpsertOutcome:
-    company: Company
-    action: str  # created, updated, matched, unchanged
+    company: Company | None  # None when the source record is blocked
+    action: str  # created, updated, matched, unchanged, blocked
     duplicate_candidates: int = 0
 
 
@@ -208,6 +208,10 @@ def find_matches(db: Session, rec: RecordInput, domain: str | None, phone: str |
 
 
 def upsert_record(db: Session, rec: RecordInput, suppression: dict[str, set[str]] | None = None) -> UpsertOutcome:
+    from leadradar.modules.crm.quality import apply_quality, is_blocked
+
+    if rec.source not in ("manual", "quick_audit") and is_blocked(db, rec.source, rec.source_key):
+        return UpsertOutcome(None, "blocked")  # rejected in the data-quality review
     t = now()
     src = db.scalar(select(CompanySource).where(CompanySource.source == rec.source,
                                                 CompanySource.source_key == rec.source_key))
@@ -301,6 +305,8 @@ def upsert_record(db: Session, rec: RecordInput, suppression: dict[str, set[str]
         db.flush()
     if action == "updated" and not changed:
         action = "unchanged"
+    if rec.source not in ("manual", "quick_audit"):
+        apply_quality(db, company)  # records added by hand are never held
     return UpsertOutcome(company, action, created_dups)
 
 

@@ -9,24 +9,64 @@ import { toast } from "sonner";
 import { ClassificationBadge, CountryLabel, PageHeader, ScoreValue } from "@/components/app/bits";
 import { ImportProgressPanel } from "@/components/app/import-progress";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, EmptyState, InfoTip, Skeleton, Stat } from "@/components/ui/misc";
+import { Card, CardHeader, EmptyState, InfoTip, Progress, Skeleton, Stat } from "@/components/ui/misc";
 import { ConfirmDialog } from "@/components/ui/overlay";
+import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useNotificationText } from "@/hooks/use-notification-text";
 import { api } from "@/lib/api";
-import { fmtNumber, relativeTime } from "@/lib/utils";
+import { cn, fmtNumber, relativeTime } from "@/lib/utils";
 
 interface Dashboard {
   metrics: Record<string, number>;
   top_opportunities: { id: string; name: string; score: number; confidence: number | null; country: string | null; classification: string | null }[];
   recent_activity: { company: string; company_id: string; kind: string; title: string | null; occurred_at: string }[];
+  by_country?: Record<string, { country: string | null; count: number }[]>;
   warnings: { id: string; kind: string; message_key: string; params: Record<string, string | number>; severity: string; link: string | null }[];
+}
+
+const COUNTRY_METRICS: [string, string][] = [
+  ["total_companies", "overview.totalCompanies"], ["qualified_leads", "overview.qualifiedLeads"], ["high_priority", "overview.highPriority"],
+  ["requires_review", "overview.requiresReview"], ["completed_audits", "overview.completedAudits"],
+];
+
+/** How the selected metric is distributed over countries. */
+function CountryBreakdown({ title, rows }: { title: string; rows: { country: string | null; count: number }[] }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [all, setAll] = useState(false);
+  const total = rows.reduce((a, r) => a + r.count, 0);
+  const shown = all ? rows : rows.slice(0, 10);
+  return (
+    <Card className="mb-4">
+      <CardHeader title={<span className="flex items-center gap-1">{t("overview.byCountry", { metric: title })}<InfoTip>{t("overview.byCountryInfo")}</InfoTip></span>} />
+      {!rows.length ? <p className="px-4 py-3 text-[12px] text-muted">{t("overview.noData")}</p> : (
+        <div className="grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {shown.map((r) => (
+            <div key={r.country ?? "none"} className="grid gap-1">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
+                {r.country ? <CountryLabel code={r.country} /> : <span className="text-muted">{t("overview.noCountry")}</span>}
+                <span className="num shrink-0">{fmtNumber(r.count, locale)} <span className="text-muted">· {total ? Math.round((r.count / total) * 100) : 0}%</span></span>
+              </div>
+              <Progress className="w-full" value={r.count} total={total} />
+            </div>
+          ))}
+        </div>
+      )}
+      {rows.length > 10 ? (
+        <div className="border-t border-border px-4 py-2">
+          <Button size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? t("overview.showLess") : t("overview.showAllCountries", { count: rows.length })}</Button>
+        </div>
+      ) : null}
+    </Card>
+  );
 }
 
 export default function OverviewPage() {
   const t = useTranslations();
   const locale = useLocale();
   const qc = useQueryClient();
+  const [metric, setMetric] = useAccountPref<string>("overview.metric", "total_companies");
   const err = useErrorMessage();
   const [clearOpen, setClearOpen] = useState(false);
   const { data, isLoading } = useApi<Dashboard>(["dashboard"], "/dashboard", { refetchInterval: 30_000 });
@@ -57,18 +97,26 @@ export default function OverviewPage() {
         }
       />
       <Card className="mb-4 grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
-        <Stat label={t("overview.totalCompanies")} value={n("total_companies")} />
-        <Stat label={t("overview.qualifiedLeads")} value={n("qualified_leads")} />
-        <Stat label={t("overview.highPriority")} value={n("high_priority")} />
-        <Stat label={t("overview.requiresReview")} value={n("requires_review")} />
-        <Stat label={t("overview.completedAudits")} value={n("completed_audits")} />
+        {COUNTRY_METRICS.map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setMetric(key)} aria-pressed={metric === key}
+            className={cn("text-left transition-colors hover:bg-surface-2", metric === key && "bg-surface-2 shadow-[inset_0_-2px_0_var(--foreground)]")}>
+            <Stat label={t(label)} value={n(key)} />
+          </button>
+        ))}
         <Stat label={t("overview.runningJobs")} value={n("running_jobs")} hint={t("overview.queuedJobs", { count: m.queued_jobs ?? 0 })} />
       </Card>
-      {data?.warnings.length || m.failed_jobs_24h ? (
+      <CountryBreakdown title={t(COUNTRY_METRICS.find(([k]) => k === metric)?.[1] ?? "overview.totalCompanies")} rows={data?.by_country?.[metric] ?? []} />
+      {data?.warnings.length || m.failed_jobs_24h || m.quality_hold ? (
         <Card className="mb-4">
           <CardHeader title={<span className="flex items-center gap-1">{t("overview.warnings")}<InfoTip>{t("overview.warningsInfo")}</InfoTip></span>}
             actions={<Button size="sm" variant="ghost" onClick={() => setClearOpen(true)}><X />{t("overview.clearWarnings")}</Button>} />
           <ul className="divide-y divide-border">
+            {m.quality_hold ? (
+              <li className="flex items-center gap-2 px-4 py-2 text-[13px]">
+                <AlertTriangle className="size-4 text-warning" />
+                <Link href="/companies/review" className="hover:underline">{t("quality.waiting", { count: m.quality_hold })}</Link>
+              </li>
+            ) : null}
             {m.failed_jobs_24h ? (
               <li className="flex items-center gap-2 px-4 py-2 text-[13px]">
                 <AlertTriangle className="size-4 text-danger" />

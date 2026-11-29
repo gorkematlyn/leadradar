@@ -43,6 +43,8 @@ JOB_TYPES: dict[str, tuple[str, str, int, int]] = {
     "monitor_company": ("analysis", "light", 80, 2),
     "retention_cleanup": ("discovery", "light", 90, 1),
     "recalculate_scores": ("discovery", "light", 70, 1),
+    "quality_scan": ("discovery", "light", 65, 2),
+    "quality_reject": ("discovery", "light", 40, 1),
 }
 
 

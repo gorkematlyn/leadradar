@@ -44,15 +44,33 @@ def regions(db: Session = Depends(get_db), _: User = Depends(current_user)) -> l
 
 @router.get("/countries")
 def countries(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
-    counts = dict(db.execute(select(Company.country_iso2, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None))
+    counts = dict(db.execute(select(Company.country_iso2, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None),
+                                                                           Company.quality_status.is_distinct_from("hold"))
                              .group_by(Company.country_iso2)).all())
     progress = country_progress(db)
     return [{"iso2": c.iso2, "iso3": c.iso3, "name_en": c.name_en, "name_tr": c.name_tr, "region": c.region_code,
              "flag": c.flag_asset, "enabled": c.enabled, "is_priority": c.is_priority,
-             "import_status": display_status(c, progress.get(c.iso2)), "progress": progress.get(c.iso2),
+             "import_status": display_status(c, progress.get(c.iso2), counts.get(c.iso2, 0)),
+             "progress": progress.get(c.iso2),
              "last_import_at": c.last_import_at, "last_source_timestamp": c.last_source_timestamp,
              "geofabrik_ids": c.geofabrik_ids, "companies": counts.get(c.iso2, 0)}
             for c in db.scalars(select(Country).order_by(Country.name_en))]
+
+
+@router.get("/discovery/storage")
+def discovery_storage(db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
+    """OpenStreetMap files currently stored by discovery workers (reported in their heartbeat)."""
+    from datetime import UTC, datetime, timedelta
+
+    from leadradar.db.models import WorkerHeartbeat
+
+    workers = db.scalars(select(WorkerHeartbeat).where(WorkerHeartbeat.last_seen_at >= datetime.now(UTC) - timedelta(minutes=5))).all()
+    reporting = [w for w in workers if "discovery" in (w.queues or []) and "osm_files" in (w.stats or {})]
+    return {"workers": len(reporting),
+            "files": sum(int(w.stats.get("osm_files", 0)) for w in reporting),
+            "bytes": sum(int(w.stats.get("osm_bytes", 0)) for w in reporting),
+            "partial_files": sum(int(w.stats.get("osm_partial_files", 0)) for w in reporting),
+            "updated_at": max((w.last_seen_at for w in reporting), default=None)}
 
 
 @router.get("/discovery/progress")

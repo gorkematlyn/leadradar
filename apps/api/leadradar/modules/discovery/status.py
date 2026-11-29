@@ -118,15 +118,14 @@ def country_progress(db: Session, iso2: str | None = None) -> dict[str, dict[str
     return out
 
 
-def display_status(country: Country, progress: dict[str, Any] | None) -> str:
+def display_status(country: Country, progress: dict[str, Any] | None, companies: int = 0) -> str:
     if not country.enabled:
         return "disabled"
     if progress:
         return str(progress["status"])
-    # No job history (never imported, or records were cleared): never report a stale active state.
-    if country.import_status in ("completed", "failed", "cancelled", "partial"):
-        return country.import_status
-    return "completed" if country.last_import_at else "never"
+    # No job history (never imported, or the history was cleared): the outcome of an old run is
+    # no longer known, so only "imported" (data exists) or "never" is reported.
+    return "imported" if country.last_import_at or companies else "never"
 
 
 def sync_country_status(db: Session, iso2: str) -> None:

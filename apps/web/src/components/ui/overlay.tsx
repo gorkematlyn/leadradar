@@ -6,15 +6,16 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide }: {
+export function Dialog({ open, onOpenChange, title, description, children, footer, wide, size }: {
   open: boolean; onOpenChange: (v: boolean) => void; title: React.ReactNode; description?: React.ReactNode;
-  children?: React.ReactNode; footer?: React.ReactNode; wide?: boolean;
+  children?: React.ReactNode; footer?: React.ReactNode; wide?: boolean; size?: "xl";
 }) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <D.Content className={cn("fixed left-1/2 top-[8vh] z-50 flex max-h-[84vh] w-[calc(100vw-32px)] -translate-x-1/2 flex-col rounded-lg border border-border bg-surface shadow-lg", wide ? "max-w-3xl" : "max-w-lg")}>
+        <D.Content className={cn("fixed left-1/2 z-50 flex w-[calc(100vw-32px)] -translate-x-1/2 flex-col rounded-lg border border-border bg-surface shadow-lg",
+          size === "xl" ? "top-[3vh] h-[94vh] max-w-7xl" : "top-[8vh] max-h-[84vh]", !size && (wide ? "max-w-3xl" : "max-w-lg"))}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
             <div>
               <D.Title className="text-[14px] font-semibold">{title}</D.Title>

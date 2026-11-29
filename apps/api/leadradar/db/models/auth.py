@@ -39,6 +39,8 @@ class UserPreference(Base, TimestampMixin):
     theme: Mapped[str] = mapped_column(String(16), nullable=False, default="system")
     table_preferences: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     sidebar_collapsed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Account-wide interface choices (e.g. pipeline view, discovery switches), shared by all devices.
+    ui: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
 
     user: Mapped[User] = relationship(back_populates="preferences")
 

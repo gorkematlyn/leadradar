@@ -18,6 +18,7 @@ import psutil
 from sqlalchemy.dialects.postgresql import insert
 
 from leadradar.core.app_settings import get_setting
+from leadradar.core.config import get_settings
 from leadradar.db.models import Job, WorkerHeartbeat
 from leadradar.db.session import session_scope
 from leadradar.jobs import queue
@@ -162,7 +163,7 @@ class Worker:
                     stmt = insert(WorkerHeartbeat).values(
                         worker_id=self.worker_id, queues=self.queues, hostname=platform.node()[:120],
                         started_at=self.started_at, last_seen_at=queue.now(), running_jobs=len(self._active),
-                        stats={"memory_percent": psutil.virtual_memory().percent},
+                        stats={"memory_percent": psutil.virtual_memory().percent, **_temp_file_stats()},
                     )
                     db.execute(stmt.on_conflict_do_update(
                         index_elements=["worker_id"],
@@ -241,6 +242,23 @@ class Worker:
                 _on_failure_hook(ctx, "failed")
         finally:
             self._active.pop(ctx.job_id, None)
+
+
+def _temp_file_stats() -> dict[str, Any]:
+    """Downloaded OpenStreetMap files still on this worker's disk (normally none: they are
+    deleted after each region is processed; a ``.part`` file is kept only to resume a download)."""
+    osm = os.path.join(get_settings().worker_tmp_dir, "osm")
+    files, size, partial = 0, 0, 0
+    try:
+        for name in os.listdir(osm):
+            p = os.path.join(osm, name)
+            if os.path.isfile(p):
+                files += 1
+                size += os.path.getsize(p)
+                partial += name.endswith(".part")
+    except OSError:
+        return {}
+    return {"osm_files": files, "osm_bytes": size, "osm_partial_files": partial}
 
 
 FAILURE_HOOKS: dict[str, Callable[[JobContext, str], None]] = {}

@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
@@ -41,8 +42,13 @@ function GeneralTab() {
     <div className="grid gap-4">
       <Card>
         <CardHeader title={t("domain")} description={t("reportOriginHint")} />
+        <p className="border-b border-border px-4 py-2 text-[12px] text-muted">{t("domainFormatHint")}</p>
         <div className="p-4"><SettingsForm keys={["security.allowed_hosts", "report.public_origin"]} labels={{ "security.allowed_hosts": t("allowedHosts"), "report.public_origin": t("reportOrigin") }} /></div>
         <p className="border-t border-border px-4 py-2 text-[12px] text-muted">{t("allowedHostsHint")}</p>
+      </Card>
+      <Card>
+        <CardHeader title={t("integrations")} description={t("integrationsHint")}
+          actions={<Button size="sm" asChild><Link href="/data-sources?tab=apify">{t("openApify")}</Link></Button>} />
       </Card>
       <Card>
         <CardHeader title={t("branding")} />
@@ -448,7 +454,7 @@ function RetentionTab() {
   const { data } = useApi<{ key: string; name_en: string; name_tr: string; retention_days: number | null; enabled: boolean }[]>(["retention"], "/retention-policies");
   return (
     <Card>
-      <CardHeader title={t("settings.tabs.retention")} description={t("settings.retentionHint")} actions={<Button size="sm" onClick={() => act(() => api("/maintenance/retention", { body: {} }), [], t("settings.recalcQueued").split(" (")[0])}>{t("settings.runCleanup")}</Button>} />
+      <CardHeader title={t("settings.tabs.retention")} description={t("settings.retentionHint")} actions={<Button size="sm" onClick={() => act(() => api("/maintenance/retention", { body: {} }), ["jobs"], t("settings.retentionQueued"))}>{t("settings.runCleanup")}</Button>} />
       <ul className="divide-y divide-border">
         {data?.map((p) => (
           <li key={p.key} className="flex items-center gap-3 px-4 py-2 text-[13px]">

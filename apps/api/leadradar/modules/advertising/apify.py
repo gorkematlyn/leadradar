@@ -127,7 +127,8 @@ def handle_apify(ctx: JobContext) -> HandlerResult:
         from leadradar.modules.crm.suppression import active_entries
 
         with session_scope() as db:
-            ir = ImportRun(source="apify", status="completed", stats={}, started_at=datetime.now(UTC))
+            ir = ImportRun(source="apify", status="completed", stats={}, started_at=datetime.now(UTC),
+                           country_iso2=ctx.payload.get("country") or None, job_id=ctx.job_id)
             db.add(ir)
             db.flush()
             supp = active_entries(db)
@@ -145,8 +146,8 @@ def handle_apify(ctx: JobContext) -> HandlerResult:
                                   latitude=g("latitude"), longitude=g("longitude"),
                                   raw={k: v for k, v in it.items() if isinstance(v, (str, int, float, bool))},
                                   import_run_id=ir.id)
-                upsert_record(db, rec, supp)
-                imported += 1
+                if upsert_record(db, rec, supp).action != "blocked":
+                    imported += 1
             ir.stats, ir.finished_at = {"items": len(items), "imported": imported}, datetime.now(UTC)
     return HandlerResult({"run_id": run_id, "status": run.get("status"), "items": len(items), "imported": imported,
                           "cost_usd": run.get("usageTotalUsd")})

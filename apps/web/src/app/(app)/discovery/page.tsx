@@ -11,7 +11,9 @@ import { ACTIVE_IMPORT, CountryImportActions, ImportProgressLine, ImportProgress
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Badge, Callout, Card, CardHeader, Checkbox, InfoTip, Switch, Tooltip } from "@/components/ui/misc";
-import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
+import { ConfirmDialog, Dialog, Tabs } from "@/components/ui/overlay";
+import { ApifySearch, StorageNote } from "@/components/app/discovery-extra";
+import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useIndustries, useLocalizedName, useRegions, useSortByName } from "@/hooks/use-catalog";
 import { api, ApiError } from "@/lib/api";
@@ -41,9 +43,10 @@ export default function DiscoveryPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [inds, setInds] = useState<string[]>([]);
   const [q, setQ] = useState("");
-  const [enabledOnly, setEnabledOnly] = useState(false);
+  const [enabledOnly, setEnabledOnly] = useAccountPref("discovery.enabledOnly", false);
   const [force, setForce] = useState(false);
-  const [withoutSite, setWithoutSite] = useState(false);
+  const [withoutSite, setWithoutSite] = useAccountPref("discovery.includeWithoutWebsite", false);
+  const [source, setSource] = useAccountPref<"osm" | "apify">("discovery.source", "osm");
   const [started, setStarted] = useState<{ countries: number; industries: number } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
@@ -141,7 +144,14 @@ export default function DiscoveryPage() {
   return (
     <>
       <PageHeader title={t("discovery.title")} description={t("discovery.subtitle")}
-        actions={<><Button size="sm" onClick={openSave}><Save />{t("discovery.saveSelection")}</Button><Button size="sm" variant="primary" onClick={start}><Radar />{t("discovery.startDiscovery")}</Button></>} />
+        actions={source === "osm" ? <><Button size="sm" onClick={openSave}><Save />{t("discovery.saveSelection")}</Button><Button size="sm" variant="primary" onClick={start}><Radar />{t("discovery.startDiscovery")}</Button></> : null} />
+      <div className="mb-4">
+        <Tabs value={source} onValueChange={(v) => setSource(v as "osm" | "apify")} tabs={[
+          { value: "osm", label: t("discovery.sourceOsm") },
+          { value: "apify", label: t("discovery.sourceApify") },
+        ]} />
+      </div>
+      {source === "apify" ? <ApifySearch /> : <>
       <Callout title={t("discovery.explainTitle")} className="mb-3">
         <ul className="grid gap-0.5">
           <li>• {t("discovery.explainEnabled")}</li>
@@ -278,7 +288,9 @@ export default function DiscoveryPage() {
             </tbody>
           </table>
         </div>
+        <StorageNote />
       </Card>
+      </>}
 
       <Dialog open={saveOpen} onOpenChange={setSaveOpen} title={t("discovery.saveSelection")}
         footer={<><Button onClick={() => setSaveOpen(false)}>{t("common.cancel")}</Button><Button variant="primary" disabled={!saveName.trim()} onClick={() => saveSel()}>{t("common.save")}</Button></>}>

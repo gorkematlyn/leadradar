@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from leadradar.api.deps import current_user
@@ -78,13 +78,76 @@ def row_view(c: Company, industries: dict[uuid.UUID, Industry]) -> dict[str, Any
     }
 
 
+@router.get("/quality/items")
+def quality_items(reason: str | None = None, q: str | None = None, page: int = Query(1, ge=1),
+                  page_size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db),
+                  _: User = Depends(current_user)) -> dict:
+    """Companies held by the data-quality review (hidden from all lists until a decision)."""
+    from leadradar.db.models import CompanySource, SocialProfile
+
+    base = select(Company).where(Company.quality_status == "hold", Company.deleted_at.is_(None))
+    counts = {"all": db.scalar(select(func.count()).select_from(base.subquery())) or 0}
+    for r in ("invalid_name", "no_contact_channel"):
+        counts[r] = db.scalar(select(func.count()).select_from(base.where(Company.quality_reasons.contains([r])).subquery())) or 0
+    if reason:
+        base = base.where(Company.quality_reasons.contains([reason]))
+    if q:
+        base = base.where(Company.normalized_name.contains(normalize_name(q)))
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = db.scalars(base.order_by(Company.country_iso2, Company.name).offset((page - 1) * page_size).limit(page_size)).all()
+    ids = [c.id for c in rows]
+    socials = dict(db.execute(select(SocialProfile.company_id, func.count()).where(SocialProfile.company_id.in_(ids))
+                              .group_by(SocialProfile.company_id)).all()) if ids else {}
+    sources = {s.company_id: s.source for s in db.scalars(select(CompanySource).where(CompanySource.company_id.in_(ids)))} if ids else {}
+    return {"total": total, "counts": counts, "items": [
+        {"id": str(c.id), "name": c.name, "legal_name": c.legal_name, "address": c.address, "city": c.city,
+         "postal_code": c.postal_code, "country": c.country_iso2, "phone": c.phone, "email": c.email,
+         "website": c.website_url, "socials": socials.get(c.id, 0), "reasons": c.quality_reasons,
+         "source": sources.get(c.id)} for c in rows]}
+
+
+class QualityDecisionIn(BaseModel):
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
+    all: bool = False  # every held company (optionally limited to ``reason``)
+    reason: Literal["invalid_name", "no_contact_channel"] | None = None
+
+
+@router.post("/quality/approve")
+def quality_approve(body: QualityDecisionIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    from leadradar.modules.crm.quality import approve
+
+    if not body.all and not body.ids:
+        raise HTTPException(400, "no_targets")
+    return {"approved": approve(db, None if body.all else body.ids, body.reason, user.id)}
+
+
+@router.post("/quality/reject")
+def quality_reject(body: QualityDecisionIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    """Permanent deletion + import blocklist. Large selections run as a background job."""
+    from leadradar.modules.crm.quality import reject
+
+    if body.all:
+        j = queue.enqueue(db, "quality_reject", "Data-quality review: reject held companies",
+                          {"reason": body.reason}, idempotency_key="quality_reject", created_by=user.id)
+        return {"rejected": 0, "job_id": str(j.id)}
+    if not body.ids:
+        raise HTTPException(400, "no_targets")
+    return {"rejected": reject(db, body.ids, None, user.id)}
+
+
+@router.post("/quality/scan")
+def quality_scan(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    j = queue.enqueue(db, "quality_scan", "Data-quality review", {}, idempotency_key="quality_scan", created_by=user.id)
+    return {"job_id": str(j.id)}
+
+
 @router.get("/facets")
 def facets(db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
     """Values that actually occur in the company list, with counts, so filters only offer
     options that can return results."""
     from leadradar.db.models import CompanyTag, Country, Tag
 
-    live = (Company.merged_into_id.is_(None), Company.deleted_at.is_(None))
+    live = (Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
 
     def counts(col) -> list[dict]:  # type: ignore[no-untyped-def]
         return [{"value": v, "count": n} for v, n in db.execute(
@@ -640,7 +703,7 @@ def duplicates(db: Session = Depends(get_db), _: User = Depends(current_user), l
     rows = db.scalars(select(DuplicateCandidate).where(DuplicateCandidate.status == "pending")
                       .order_by(DuplicateCandidate.score.desc()).limit(limit)).all()
     ids = {r.company_a_id for r in rows} | {r.company_b_id for r in rows}
-    comps = {c.id: c for c in db.scalars(select(Company).where(Company.id.in_(ids), Company.deleted_at.is_(None)))}
+    comps = {c.id: c for c in db.scalars(select(Company).where(Company.id.in_(ids), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold")))}
     out = []
     for r in rows:
         a, b = comps.get(r.company_a_id), comps.get(r.company_b_id)
@@ -650,6 +713,88 @@ def duplicates(db: Session = Depends(get_db), _: User = Depends(current_user), l
                           "website": c.website_url, "phone": c.phone, "country": c.country_iso2}
         out.append({"id": str(r.id), "score": r.score, "reasons": r.reasons, "a": view(a), "b": view(b)})
     return out
+
+
+@router.get("/duplicates/groups")
+def duplicate_groups(db: Session = Depends(get_db), _: User = Depends(current_user), limit: int = Query(200, le=1000)) -> list[dict]:
+    """Pending duplicate candidates grouped into clusters. Seven records of the same business
+    produce 21 pairs; a cluster shows them once, so they can be merged in a single step."""
+    rows = db.scalars(select(DuplicateCandidate).where(DuplicateCandidate.status == "pending")
+                      .order_by(DuplicateCandidate.score.desc()).limit(5000)).all()
+    ids = {r.company_a_id for r in rows} | {r.company_b_id for r in rows}
+    comps = {c.id: c for c in db.scalars(select(Company).where(
+        Company.id.in_(ids), Company.deleted_at.is_(None), Company.merged_into_id.is_(None),
+        Company.quality_status.is_distinct_from("hold")))} if ids else {}
+    parent: dict[uuid.UUID, uuid.UUID] = {}
+
+    def find(x: uuid.UUID) -> uuid.UUID:
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    edges = [r for r in rows if r.company_a_id in comps and r.company_b_id in comps]
+    for r in edges:
+        parent[find(r.company_a_id)] = find(r.company_b_id)
+    groups: dict[uuid.UUID, dict] = {}
+    for r in edges:
+        g = groups.setdefault(find(r.company_a_id), {"members": set(), "pairs": [], "score": 0.0, "reasons": set()})
+        g["members"].update((r.company_a_id, r.company_b_id))
+        g["pairs"].append(str(r.id))
+        g["score"] = max(g["score"], r.score)
+        g["reasons"].update("similar_name" if x.startswith("name_similarity") else x
+                            for x in r.reasons if not x.startswith("distance_"))
+
+    def view(c: Company) -> dict:
+        return {"id": str(c.id), "name": c.name, "city": c.city, "address": c.address, "website": c.website_url,
+                "domain": c.canonical_domain, "phone": c.phone, "country": c.country_iso2, "crm_status": c.crm_status,
+                "score": c.effective_lead_score, "created_at": c.created_at}
+
+    out = [{"id": str(min(g["members"], key=str)), "score": g["score"], "reasons": sorted(g["reasons"]),
+            "candidate_ids": g["pairs"],
+            "companies": [view(comps[m]) for m in sorted(g["members"], key=lambda m: (comps[m].created_at, str(m)))]}
+           for g in groups.values()]
+    out.sort(key=lambda g: (-g["score"], -len(g["companies"])))
+    return out[:limit]
+
+
+class GroupMergeIn(BaseModel):
+    target_id: uuid.UUID
+    source_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+
+
+@router.post("/duplicates/groups/merge")
+def merge_group(body: GroupMergeIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    target = get_company(db, body.target_id)
+    merged = 0
+    for sid in body.source_ids:
+        if sid == target.id:
+            continue
+        source = get_company(db, sid)
+        if source.merged_into_id:
+            continue
+        merge_companies(db, target, source, user.id)
+        merged += 1
+    # Pairs left between the target and records that were merged into it are resolved too.
+    db.execute(update(DuplicateCandidate).where(
+        DuplicateCandidate.status == "pending",
+        or_(DuplicateCandidate.company_a_id.in_(body.source_ids), DuplicateCandidate.company_b_id.in_(body.source_ids)),
+    ).values(status="merged"))
+    record_activity(db, "data", "companies_merged", user_id=user.id, entity_type="company", entity_id=target.id,
+                    details={"count": merged})
+    return {"merged": merged}
+
+
+class DismissIn(BaseModel):
+    candidate_ids: list[uuid.UUID] = Field(min_length=1, max_length=5000)
+
+
+@router.post("/duplicates/dismiss")
+def dismiss_duplicates(body: DismissIn, db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
+    n = db.execute(update(DuplicateCandidate).where(DuplicateCandidate.id.in_(body.candidate_ids),
+                                                    DuplicateCandidate.status == "pending")
+                   .values(status="dismissed")).rowcount or 0
+    return {"dismissed": n}
 
 
 @router.post("/duplicates/{dup_id}/dismiss")
