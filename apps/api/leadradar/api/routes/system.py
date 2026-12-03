@@ -481,7 +481,7 @@ def saved_filters(db: Session = Depends(get_db), _: User = Depends(current_user)
 
 @router.post("/saved-filters")
 def create_saved_filter(body: SavedFilterIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
-    f = SavedFilter(name=body.name, description=body.description, filters=body.filters.model_dump(mode="json"),
+    f = SavedFilter(name=body.name, description=body.description, filters=body.filters.model_dump(mode="json", exclude_defaults=True),
                     is_pinned=body.is_pinned, user_id=user.id)
     db.add(f)
     db.flush()
@@ -493,7 +493,7 @@ def update_saved_filter(fid: uuid.UUID, body: SavedFilterIn, db: Session = Depen
     f = db.get(SavedFilter, fid)
     if f is None:
         raise HTTPException(404, "not_found")
-    f.name, f.description, f.filters, f.is_pinned = body.name, body.description, body.filters.model_dump(mode="json"), body.is_pinned
+    f.name, f.description, f.filters, f.is_pinned = body.name, body.description, body.filters.model_dump(mode="json", exclude_defaults=True), body.is_pinned
     return {"ok": True}
 
 

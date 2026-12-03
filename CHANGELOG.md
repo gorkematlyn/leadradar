@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1
+
+### Fixed
+- **Saved filters could not be found or opened.** "Open in Companies" on the Saved filters page did not apply the filter (the address was rewritten before the filter loaded); it now applies all conditions.
+
+### Added
+- **Saved filters button in the Companies toolbar**: apply any saved filter in one click (pinned first) or go to *Manage saved filters*. The applied filter's name is shown; after changing its conditions, *Update saved filter* stores the change.
+- Save dialog lists the conditions being saved; saving under an existing name offers *Overwrite*; the confirmation links to the Saved filters page. *Save filter* is disabled while no filter is set.
+- Saved filters page: readable conditions (country, industry and tag names instead of codes), how-to guide, rename with description, pin/unpin, delete with confirmation.
+- Saved filters store only the conditions that are set.
+
 ## 0.5.0
 
 ### Added

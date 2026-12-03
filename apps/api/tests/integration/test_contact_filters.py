@@ -49,3 +49,17 @@ def test_contact_channel_filters(auth_client, db):
     finally:
         for cid in (both, mail, tel, bare):
             auth_client.delete(f"/api/companies/{cid}")
+
+
+def test_saved_filter_stores_only_set_conditions(auth_client):
+    r = auth_client.post("/api/saved-filters", json={"name": "Contacttest saved", "filters": {"contact_has": ["email", "phone"]}})
+    fid = r.json()["id"]
+    try:
+        f = next(x for x in auth_client.get("/api/saved-filters").json() if x["id"] == fid)
+        assert f["filters"] == {"contact_has": ["email", "phone"]}
+        assert auth_client.put(f"/api/saved-filters/{fid}", json={"name": "Contacttest renamed", "is_pinned": True,
+                                                                   "filters": {"countries": ["NL"]}}).status_code == 200
+        f = next(x for x in auth_client.get("/api/saved-filters").json() if x["id"] == fid)
+        assert (f["name"], f["is_pinned"], f["filters"]) == ("Contacttest renamed", True, {"countries": ["NL"]})
+    finally:
+        auth_client.delete(f"/api/saved-filters/{fid}")

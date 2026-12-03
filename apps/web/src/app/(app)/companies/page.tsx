@@ -14,6 +14,7 @@ import {
 import { activeFilterCount, CompanyFilters } from "@/components/app/company-filters";
 import { CsvImportDialog, NewCompanyDialog, TrashDialog } from "@/components/app/company-dialogs";
 import { DataTable } from "@/components/app/data-table";
+import { cleanFilter, sameFilter, type SavedFilter, SavedFiltersMenu, useDescribeFilter, useSavedFilters } from "@/components/app/saved-filters";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Badge, Card, EmptyState } from "@/components/ui/misc";
@@ -59,9 +60,18 @@ function CompaniesView() {
   const [saveName, setSaveName] = useState("");
   const [bulk, setBulk] = useState<{ action: string; tag?: string; status?: string } | null>(null);
 
-  // Load a saved filter (?saved=<id>) or a pre-set filter (?filter=<json>).
-  const savedId = params.get("saved");
-  const { data: saved } = useApi<{ id: string; filters: CompanyFilter }[]>(["saved-filters"], savedId ? "/saved-filters" : null);
+  // Saved filters: ?saved=<id> (from the Saved filters page) applies one once the list has loaded.
+  const { data: saved } = useSavedFilters();
+  const [pendingSaved, setPendingSaved] = useState<string | null>(() => params.get("saved"));
+  const [activeSaved, setActiveSaved] = useState<string | null>(null);
+  const activeFilter = saved?.find((x) => x.id === activeSaved) ?? null;
+  const applySaved = (s: SavedFilter) => {
+    const f = cleanFilter(s.filters);
+    setFilter(f);
+    setQ(f.q ?? "");
+    setPage(1);
+    setActiveSaved(s.id);
+  };
   // A link with ?filter=… (e.g. from the Tags page) replaces the current filter.
   const urlFilter = params.get("filter");
   useEffect(() => {
@@ -81,12 +91,12 @@ function CompaniesView() {
     if (next !== window.location.search.replace(/^\?/, "")) router.replace(`/companies${next ? `?${next}` : ""}`, { scroll: false });
   }, [filter, page, sort, router]);
   useEffect(() => {
-    const s = saved?.find((x) => x.id === savedId);
-    if (s) {
-      setFilter(s.filters);
-      setQ(s.filters.q ?? "");
-    }
-  }, [saved, savedId]);
+    if (!pendingSaved || !saved) return;
+    const s = saved.find((x) => x.id === pendingSaved);
+    if (s) applySaved(s); else toast.error(t("savedFilters.notFound"));
+    setPendingSaved(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, pendingSaved]);
   useEffect(() => {
     const h = setTimeout(() => { setFilter((f) => ({ ...f, q: q || undefined })); setPage(1); }, 300);
     return () => clearTimeout(h);
@@ -151,10 +161,19 @@ function CompaniesView() {
     }
   };
 
-  const saveFilter = async () => {
+  // Saving under an existing name overwrites that filter (the dialog says so).
+  const describe = useDescribeFilter();
+  const sameName = saved?.find((x) => x.name.trim().toLocaleLowerCase() === saveName.trim().toLocaleLowerCase()) ?? null;
+  const openSave = () => { setSaveName(activeFilter?.name ?? ""); setSaveOpen(true); };
+  const saveFilter = async (target: SavedFilter | null = sameName) => {
+    const filters = cleanFilter({ ...filter, q: q || undefined });
     try {
-      await api("/saved-filters", { body: { name: saveName, filters: { ...filter, q: q || undefined } } });
-      toast.success(t("common.saved"));
+      let id = target?.id;
+      if (target) await api(`/saved-filters/${target.id}`, { method: "PUT", body: { name: saveName.trim() || target.name, description: target.description, is_pinned: target.is_pinned, filters } });
+      else id = (await api<{ id: string }>("/saved-filters", { body: { name: saveName.trim(), filters } })).id;
+      toast.success(t(target ? "savedFilters.updated" : "savedFilters.created", { name: saveName.trim() || target?.name || "" }), {
+        action: { label: t("savedFilters.manage"), onClick: () => router.push("/saved-filters") } });
+      setActiveSaved(id ?? null);
       setSaveOpen(false);
       setSaveName("");
       qc.invalidateQueries({ queryKey: ["saved-filters"] });
@@ -220,8 +239,13 @@ function CompaniesView() {
             <Button size="sm" variant={showFilters ? "primary" : "secondary"} onClick={() => setShowFilters(!showFilters)}>
               <FilterIcon />{t("common.filters")}{count ? <span className="num">({count})</span> : null}
             </Button>
-            {count ? <Button size="sm" variant="ghost" onClick={() => { setFilter({}); setQ(""); }}>{t("common.clear")}</Button> : null}
-            <Button size="sm" variant="ghost" onClick={() => setSaveOpen(true)}><Save />{t("companies.saveFilter")}</Button>
+            {count ? <Button size="sm" variant="ghost" onClick={() => { setFilter({}); setQ(""); setActiveSaved(null); }}>{t("common.clear")}</Button> : null}
+            <SavedFiltersMenu activeId={activeSaved} onApply={applySaved} />
+            {activeFilter && !sameFilter(activeFilter.filters, { ...filter, q: q || undefined }) ? (
+              <Button size="sm" variant="ghost" onClick={() => { setSaveName(activeFilter.name); void saveFilter(activeFilter); }}
+                title={t("savedFilters.updateHint", { name: activeFilter.name })}><Save />{t("savedFilters.update")}</Button>
+            ) : null}
+            <Button size="sm" variant="ghost" disabled={!count} title={count ? undefined : t("savedFilters.nothingToSave")} onClick={openSave}><Save />{t("companies.saveFilter")}</Button>
             {selectedIds.length ? (
               <Menu>
                 <MenuTrigger asChild><Button size="sm">{t("companies.applyToSelection", { count: selectedIds.length })}</Button></MenuTrigger>
@@ -276,9 +300,21 @@ function CompaniesView() {
           <p className="text-[13px] text-muted">{t("common.areYouSure")}</p>
         )}
       </Dialog>
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen} title={t("companies.saveFilter")}
-        footer={<><Button onClick={() => setSaveOpen(false)}>{t("common.cancel")}</Button><Button variant="primary" disabled={!saveName} onClick={saveFilter}>{t("common.save")}</Button></>}>
-        <Field label={t("savedFilters.name")}><Input autoFocus value={saveName} onChange={(e) => setSaveName(e.target.value)} /></Field>
+      <Dialog open={saveOpen} onOpenChange={setSaveOpen} title={t("companies.saveFilter")} description={t("savedFilters.saveHint")}
+        footer={<><Button onClick={() => setSaveOpen(false)}>{t("common.cancel")}</Button>
+          <Button variant="primary" disabled={!saveName.trim()} onClick={() => saveFilter()}>{sameName ? t("savedFilters.overwrite") : t("common.save")}</Button></>}>
+        <div className="grid gap-3">
+          <Field label={t("savedFilters.name")} hint={sameName ? t("savedFilters.nameExists") : undefined}>
+            <Input autoFocus maxLength={120} value={saveName} onChange={(e) => setSaveName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && saveName.trim()) void saveFilter(); }} />
+          </Field>
+          <div>
+            <p className="mb-1 text-[12px] font-medium text-muted">{t("savedFilters.contents")}</p>
+            <ul className="grid gap-0.5 text-[12px]">
+              {describe({ ...filter, q: q || undefined }).map((line) => <li key={line}>• {line}</li>)}
+            </ul>
+          </div>
+        </div>
       </Dialog>
       <NewCompanyDialog open={newOpen} onOpenChange={setNewOpen} />
       <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} />
