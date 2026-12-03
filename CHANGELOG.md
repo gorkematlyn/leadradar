@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+- **Contact filters** on Companies (also in saved filters, exports and bulk actions):
+  - *Contact: has (all)* – website, business e-mail, business phone, social profile, address. Every selected channel must be present: e-mail + phone shows only companies with both.
+  - *Contact: missing (all)* – companies that have none of the selected channels (e.g. phone but no e-mail). A channel can only be on one side at a time.
+  - *Social platforms (all)* – Facebook, Instagram, LinkedIn, X, TikTok, YouTube, Pinterest; every selected platform must be present.
+  - Each option shows how many companies have it. Empty or blank values count as missing.
+
 ## 0.4.1
 
 ### Fixed

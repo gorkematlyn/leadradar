@@ -68,7 +68,14 @@ export interface CompanyFilter {
   watchlisted?: boolean | null;
   industry_confidence?: "confident" | "review" | null;
   has_website?: boolean | null;
+  contact_has?: ContactChannel[];
+  contact_missing?: ContactChannel[];
+  social_platforms?: string[];
 }
+
+export const CONTACT_CHANNELS = ["website", "email", "phone", "social", "address"] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const SOCIAL_PLATFORMS = ["facebook", "instagram", "linkedin", "x", "tiktok", "youtube", "pinterest"] as const;
 
 export interface Country {
   iso2: string;

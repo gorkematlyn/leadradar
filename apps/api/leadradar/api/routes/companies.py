@@ -37,7 +37,13 @@ from leadradar.db.models import (
 from leadradar.db.session import get_db
 from leadradar.jobs import queue
 from leadradar.modules.crm.companies import RecordInput, apply_website, merge_companies, upsert_record
-from leadradar.modules.crm.filters import SORTS, CompanyFilter, apply_filter
+from leadradar.modules.crm.filters import (
+    CONTACT_CHANNELS,
+    SORTS,
+    CompanyFilter,
+    apply_filter,
+    contact_condition,
+)
 from leadradar.modules.crm.normalize import normalize_name, normalize_phone, normalize_url
 from leadradar.modules.crm.suppression import active_entries, suppress_company
 
@@ -169,7 +175,14 @@ def facets(db: Session = Depends(get_db), _: User = Depends(current_user)) -> di
                              .group_by(Company.advertising_platforms)).all():
         for p in arr or []:
             platforms[p] = platforms.get(p, 0) + n
+    contact_row = db.execute(select(*[func.count().filter(contact_condition(ch)) for ch in CONTACT_CHANNELS])
+                             .select_from(Company).where(*live)).one()
+    social_counts = db.execute(select(SocialProfile.platform, func.count(func.distinct(SocialProfile.company_id)))
+                               .join(Company, Company.id == SocialProfile.company_id).where(*live)
+                               .group_by(SocialProfile.platform)).all()
     return {
+        "contact": [{"value": ch, "count": n} for ch, n in zip(CONTACT_CHANNELS, contact_row, strict=True)],
+        "social_platforms": [{"value": p, "count": n} for p, n in social_counts],
         "countries": country_counts,
         "regions": [{"value": k, "count": v} for k, v in region_counts.items()],
         "industries": [{"value": industries[x["value"]], "count": x["count"]} for x in counts(Company.primary_industry_id)

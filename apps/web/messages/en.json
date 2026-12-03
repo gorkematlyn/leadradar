@@ -359,7 +359,28 @@
       "industryConfidence": "Industry match",
       "hasWebsite": "Has website",
       "min": "Min",
-      "max": "Max"
+      "max": "Max",
+      "contactHas": "Contact: has (all)",
+      "contactMissing": "Contact: missing (all)",
+      "socialPlatforms": "Social platforms (all of)",
+      "contactInfo": "Contact filters combine with AND: choosing Email and Phone under \"Has\" shows only companies that have both. \"Missing\" shows companies that have none of the selected channels.",
+      "channels": {
+        "website": "Website",
+        "email": "Business e-mail",
+        "phone": "Business phone",
+        "social": "Social profile",
+        "address": "Address"
+      },
+      "socialPlatformNames": {
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "linkedin": "LinkedIn",
+        "x": "X (Twitter)",
+        "tiktok": "TikTok",
+        "youtube": "YouTube",
+        "pinterest": "Pinterest"
+      },
+      "contactTitle": "How contact filters work"
     },
     "bulk": {
       "addTags": "Add tags",

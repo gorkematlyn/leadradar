@@ -13,9 +13,25 @@ from leadradar.db.models import (
     CompanyTag,
     Country,
     Industry,
+    SocialProfile,
     TrackingDetection,
     WebsiteAudit,
 )
+
+ContactChannel = Literal["website", "email", "phone", "social", "address"]
+CONTACT_CHANNELS: tuple[str, ...] = ("website", "email", "phone", "social", "address")
+
+
+def _filled(col: Any) -> Any:
+    return func.coalesce(func.trim(col), "") != ""
+
+
+def contact_condition(channel: str) -> Any:
+    """SQL condition that is true when the company has the given contact channel."""
+    if channel == "social":
+        return exists().where(SocialProfile.company_id == Company.id)
+    return _filled({"website": Company.website_url, "email": Company.email, "phone": Company.phone,
+                    "address": Company.address}[channel])
 
 
 class CompanyFilter(BaseModel):
@@ -48,6 +64,11 @@ class CompanyFilter(BaseModel):
     watchlisted: bool | None = None
     industry_confidence: Literal["confident", "review"] | None = None
     has_website: bool | None = None
+    # Contact channels: every selected channel must be present (AND) / every selected one must be missing.
+    contact_has: list[ContactChannel] = Field(default_factory=list, max_length=5)
+    contact_missing: list[ContactChannel] = Field(default_factory=list, max_length=5)
+    # Social platforms: the company must have a profile on every selected platform (AND).
+    social_platforms: list[str] = Field(default_factory=list, max_length=10)
 
 
 SORTS: dict[str, Any] = {
@@ -153,4 +174,10 @@ def apply_filter(q: Select, f: CompanyFilter) -> Select:
         conds.append(Company.industry_confidence == f.industry_confidence)
     if f.has_website is not None:
         conds.append(Company.website_url.isnot(None) if f.has_website else Company.website_url.is_(None))
+    for ch in f.contact_has:
+        conds.append(contact_condition(ch))
+    for ch in f.contact_missing:
+        conds.append(~contact_condition(ch))
+    for platform in f.social_platforms:
+        conds.append(exists().where(and_(SocialProfile.company_id == Company.id, SocialProfile.platform == platform)))
     return q.where(and_(*conds))

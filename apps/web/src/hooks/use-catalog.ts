@@ -31,7 +31,7 @@ export function useCrmStatusOptions() {
 }
 
 export interface Facet { value: string; count: number }
-export type Facets = Record<"countries" | "regions" | "industries" | "crm_status" | "website_status" | "analysis_status" | "classifications" | "tags" | "ad_platforms", Facet[]>;
+export type Facets = Record<"countries" | "regions" | "industries" | "crm_status" | "website_status" | "analysis_status" | "classifications" | "tags" | "ad_platforms" | "contact" | "social_platforms", Facet[]>;
 
 /** Values that occur in the company list (with counts), so filters only offer useful options. */
 export function useCompanyFacets() {

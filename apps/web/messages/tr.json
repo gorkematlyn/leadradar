@@ -359,7 +359,28 @@
       "industryConfidence": "Sektör eşleşmesi",
       "hasWebsite": "Web sitesi var",
       "min": "En az",
-      "max": "En çok"
+      "max": "En çok",
+      "contactHas": "İletişim: olanlar (hepsi)",
+      "contactMissing": "İletişim: olmayanlar (hepsi)",
+      "socialPlatforms": "Sosyal platformlar (hepsi)",
+      "contactInfo": "İletişim filtreleri VE ile birleşir: \"Olanlar\"da E-posta ve Telefon seçerseniz yalnızca ikisine de sahip firmalar görünür. \"Olmayanlar\" seçilen kanalların hiçbirine sahip olmayan firmaları gösterir.",
+      "channels": {
+        "website": "Web sitesi",
+        "email": "İşletme e-postası",
+        "phone": "İşletme telefonu",
+        "social": "Sosyal profil",
+        "address": "Adres"
+      },
+      "socialPlatformNames": {
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "linkedin": "LinkedIn",
+        "x": "X (Twitter)",
+        "tiktok": "TikTok",
+        "youtube": "YouTube",
+        "pinterest": "Pinterest"
+      },
+      "contactTitle": "İletişim filtreleri nasıl çalışır?"
     },
     "bulk": {
       "addTags": "Etiket ekle",

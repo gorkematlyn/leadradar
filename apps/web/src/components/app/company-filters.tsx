@@ -4,11 +4,12 @@ import { useTranslations } from "next-intl";
 import { Flag } from "@/components/app/bits";
 import { MultiSelect } from "@/components/app/multi-select";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
+import { InfoTip } from "@/components/ui/misc";
 import type { Option } from "@/components/app/multi-select";
 import { type Facet, useCompanyFacets, useCountries, useCrmStatuses, useIndustries, useLocalizedName, useRegions, useSortByName, useTags } from "@/hooks/use-catalog";
 import {
-  AD_PLATFORMS, ANALYSIS_STATUSES, CLASSIFICATIONS, SERVICES, TRACKING_TECH, WEBSITE_STATUSES,
-  type CompanyFilter,
+  AD_PLATFORMS, ANALYSIS_STATUSES, CLASSIFICATIONS, CONTACT_CHANNELS, SERVICES, SOCIAL_PLATFORMS, TRACKING_TECH, WEBSITE_STATUSES,
+  type CompanyFilter, type ContactChannel,
 } from "@/lib/types";
 
 /** Keeps only options that occur in the data (plus ones already selected) and adds their counts. */
@@ -33,6 +34,16 @@ export function CompanyFilters({ value, onChange }: { value: CompanyFilter; onCh
   const tagOptions = sortByName(tags).map((x) => ({ value: x.id, label: name(x) }));
   const f = facets;
   const tagsPresent = (sel: string[] | undefined) => present(tagOptions, f?.tags, sel);
+  const contactOptions = CONTACT_CHANNELS.map((c) => ({ value: c, label: t(`companies.f.channels.${c}`) }));
+  const contactCounts = (sel: string[] | undefined) => present(contactOptions, f?.contact, sel);
+  // A channel cannot be required and excluded at the same time: choosing it on one side removes it from the other.
+  const setContact = (k: "contact_has" | "contact_missing", v: string[]) => {
+    const other = k === "contact_has" ? "contact_missing" : "contact_has";
+    onChange({ ...value, [k]: v as ContactChannel[], [other]: (value[other] ?? []).filter((x) => !v.includes(x)) });
+  };
+  const platformLabel = (p: string) => (t.has(`companies.f.socialPlatformNames.${p}`) ? t(`companies.f.socialPlatformNames.${p}`) : p);
+  const socialOptions = Array.from(new Set([...SOCIAL_PLATFORMS, ...(f?.social_platforms ?? []).map((x) => x.value)]))
+    .map((p) => ({ value: p, label: platformLabel(p) }));
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
@@ -50,6 +61,12 @@ export function CompanyFilters({ value, onChange }: { value: CompanyFilter; onCh
           options={present(ANALYSIS_STATUSES.map((s) => ({ value: s, label: t(`analysisStatus.${s}`) })), f?.analysis_status, value.analysis_status)} />
         <MultiSelect label={t("companies.f.websiteStatus")} value={value.website_status ?? []} onChange={(v) => set("website_status", v)}
           options={present(WEBSITE_STATUSES.map((s) => ({ value: s, label: t(`websiteStatus.${s}`) })), f?.website_status, value.website_status)} />
+        <MultiSelect label={t("companies.f.contactHas")} value={value.contact_has ?? []} onChange={(v) => setContact("contact_has", v)}
+          options={contactCounts(value.contact_has)} />
+        <MultiSelect label={t("companies.f.contactMissing")} value={value.contact_missing ?? []} onChange={(v) => setContact("contact_missing", v)}
+          options={contactOptions} />
+        <MultiSelect label={t("companies.f.socialPlatforms")} value={value.social_platforms ?? []} onChange={(v) => set("social_platforms", v)}
+          options={present(socialOptions, f?.social_platforms, value.social_platforms)} />
         <MultiSelect label={t("companies.f.adPlatforms")} value={value.ad_platforms ?? []} onChange={(v) => set("ad_platforms", v)}
           options={present(AD_PLATFORMS.map((p) => ({ value: p, label: t(`ads.platforms.${p}`) })), f?.ad_platforms, value.ad_platforms)} />
         <MultiSelect label={t("companies.f.services")} value={value.services ?? []} onChange={(v) => set("services", v)}
@@ -126,6 +143,7 @@ export function CompanyFilters({ value, onChange }: { value: CompanyFilter; onCh
           </NativeSelect>
           <span className="text-muted">{t("companies.f.watchlisted")}</span>
         </label>
+        <span className="ml-auto flex items-center gap-1 text-muted">{t("companies.f.contactTitle")}<InfoTip>{t("companies.f.contactInfo")}</InfoTip></span>
       </div>
     </div>
   );
