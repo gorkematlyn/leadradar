@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { AnalysisBadge, DateText, ResultBadge } from "@/components/app/bits";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
-import { Badge, Card, CardHeader, Checkbox, EmptyState, Skeleton } from "@/components/ui/misc";
+import { Badge, Callout, Card, CardHeader, Checkbox, EmptyState, Skeleton } from "@/components/ui/misc";
 import { useApi } from "@/hooks/use-api";
 import { api } from "@/lib/api";
 import { fmtNumber } from "@/lib/utils";
@@ -224,6 +224,11 @@ export function AuditPanel({ companyId, hasWebsite }: { companyId: string; hasWe
           <Checkbox label={t("audit.showPassed")} checked={showPassed} onCheckedChange={setShowPassed} />{t("audit.showPassed")}
         </label>
       </div>
+      {audit?.status === "failed" ? (
+        <Callout title={t("audit.failedTitle")}>
+          <p>{audit.error?.startsWith("site_unreachable") ? t("audit.unreachable", { reason: audit.error.split(":").slice(1).join(":").trim() || "—" }) : audit.error ?? t("audit.failedGeneric")}</p>
+        </Callout>
+      ) : null}
       {audit ? (
         <>
           <Card className="grid gap-x-6 gap-y-1 px-4 py-3 text-[12px] sm:grid-cols-3">

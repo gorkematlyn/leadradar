@@ -396,7 +396,13 @@
       "dnc": "İletişime Geçme olarak işaretle",
       "recalculate": "Puanları yeniden hesapla",
       "done": "{count} şirket güncellendi",
-      "delete": "Sil"
+      "delete": "Sil",
+      "auditsQueued": "{count} denetim sıraya alındı",
+      "auditsSkipped": "Web sitesi olmayan {count} şirket atlandı.",
+      "confirmIndustry": "Sektörü onayla",
+      "confirmIndustryHint": "Her şirketin mevcut sektörü kontrol edilmiş olarak işaretlenir; “Sektör eşleşmesi inceleme gerektiriyor” etiketi kalkar.",
+      "filterScope": "Geçerli arama ve filtrelere uyan {count} şirket",
+      "auditHint": "En fazla {count} denetim sıraya alınır (web sitesi olmayanlar atlanır). İlerlemeyi Arka plan işleri’nde görürsünüz; karar gerektiren sonuçlar İnceleme kuyruğu’na düşer."
     },
     "new": {
       "title": "Şirket ekle",
@@ -436,7 +442,9 @@
       "restored": "{count} şirket geri alındı",
       "purged": "{count} şirket kalıcı olarak silindi",
       "deleteHint": "{count, plural, one {Şirket} other {# şirket}} çöp kutusuna taşınır ve 30 gün içinde geri alınabilir. İletişime Geçme kayıtları korunur."
-    }
+    },
+    "applyToAll": "Listedeki {count} şirketin tümü",
+    "applyToAllHint": "Yalnızca işaretlileri değil, geçerli arama ve filtrelere uyan tüm şirketleri (en fazla 5.000) kapsayan bir işlem uygulayın"
   },
   "company": {
     "tabs": {
@@ -450,7 +458,8 @@
       "review": "İnceleme",
       "activity": "CRM etkinliği",
       "history": "Geçmiş",
-      "reports": "Raporlar"
+      "reports": "Raporlar",
+      "branches": "Şubeler"
     },
     "actions": {
       "runAudit": "Web denetimi çalıştır",
@@ -513,7 +522,10 @@
     "profile": "Puanlama profili",
     "compareProfile": "Profille karşılaştır",
     "editWebsiteStatus": "Web sitesi durumunu değiştir",
-    "editCrmStatus": "CRM durumunu değiştir"
+    "editCrmStatus": "CRM durumunu değiştir",
+    "industryReviewHint": "Sektör harita verisinden tahmin edildi ve kontrol edilmeli. Doğruysa onaylayın, değilse doğrusunu seçin. Kontrol edilecek şirketler: Şirketler → Filtreler → Sektör eşleşmesi → İnceleme adayı.",
+    "industryConfirm": "Sektör doğru",
+    "industryChange": "Sektörü değiştir…"
   },
   "score": {
     "leadScore": "Potansiyel puanı",
@@ -626,7 +638,10 @@
       "medium": "Orta",
       "low": "Düşük",
       "info": "Bilgi"
-    }
+    },
+    "failedTitle": "Denetim tamamlanamadı",
+    "unreachable": "Web sitesine sunucudan ulaşılamadı ({reason}). İnceleme kuyruğuna bir şey gönderilmedi. Site tarayıcınızda açılıyorsa denetimi daha sonra yeniden çalıştırın; sunucuları engelleyen ya da bir süre kapalı olan siteler sonraki denemede çoğu zaman yanıt verir.",
+    "failedGeneric": "Denetim bir hatayla durdu."
   },
   "result": {
     "passed": "Başarılı",
@@ -826,7 +841,7 @@
     "running": "Çalışıyor",
     "action_required": "İşlem gerekli",
     "completed": "Tamamlandı",
-    "failed": "Başarısız",
+    "failed": "Denetim başarısız",
     "cancelled": "İptal edildi"
   },
   "websiteStatus": {
@@ -1406,7 +1421,7 @@
     "mergeTitle": "Kayıtları birleştir",
     "mergeConfirm": "{count} kayıt “{name}” kaydına birleştirilsin mi? Bu işlem geri alınamaz.",
     "dismissConfirm": "Bu kayıtlar artık birbirinin kopyası olarak önerilmeyecek.",
-    "help": "Muhtemelen aynı işletmeyi anlatan kayıtlar gruplanır. Sık nedenler: işletme OpenStreetMap’te iki kez işaretlenmiştir (ör. hem nokta hem bina olarak), aynı ad veya web sitesiyle birden fazla şubesi vardır ya da birden fazla kaynaktan eklenmiştir. Bu sayfadan ayrılmadan şirket kartının tamamını görmek için ada tıklayın. Farklı adreslerdeki şubeler genellikle ayrı işletmedir: bunları farklı olarak işaretleyin."
+    "help": "Muhtemelen aynı işletmeyi anlatan kayıtlar gruplanır. Sık nedenler: işletme OpenStreetMap’te iki kez işaretlenmiştir (ör. hem nokta hem bina olarak) ya da birden fazla kaynaktan eklenmiştir. Bu sayfadan ayrılmadan şirket kartının tamamını görmek için ada tıklayın. Aynı zincirin farklı adreslerdeki şubeleri mi (ör. Bornova ve Bayraklı)? Ana kaydı seçip Zincir olarak bağla’yı kullanın: diğerleri onun şubesi olarak korunur ve listelerden kalkar."
   },
   "quality": {
     "title": "Kontrol edilecek kayıtlar",
@@ -1434,5 +1449,26 @@
     "rejectQueued": "Silme işlemi arka planda başladı.",
     "scanQueued": "Kontrol arka planda başladı.",
     "waiting": "İçe aktarılan {count} kayıt kontrolünüzü bekliyor"
+  },
+  "branches": {
+    "title": "Şubeler ({count})",
+    "hint": "Aynı işletmenin diğer konumlardaki kayıtları. Şirketler, CRM ve Olası kopyalar listelerinde görünmezler; buradan ulaşılır.",
+    "add": "Şube ekle",
+    "addHint": "{name} altına şube olarak eklenecek kaydı arayın.",
+    "empty": "Şube yok",
+    "emptyHint": "Şubeleri buradan ya da Olası kopyalar sayfasından (Zincir olarak bağla) bağlayın.",
+    "openPage": "Şirket sayfasını aç",
+    "makeMain": "Ana kayıt yap",
+    "unlink": "Zincirden çıkar",
+    "makeMainConfirm": "{name} bu zincirin ana kaydı olur; önceki ana kayıt ve diğer şubeler onun altına taşınır.",
+    "unlinkConfirm": "{name} zincirden çıkarılır ve Şirketler’de yeniden ayrı bir şirket olarak görünür.",
+    "badge": "{count} şube",
+    "isBranchOf": "Bu kayıt <link>{name}</link> firmasının şubesidir. Listelerde görünmez.",
+    "linked": "{count} şube bağlandı",
+    "linkHere": "Şube olarak bağla",
+    "chainHint": "Kopya değil ama aynı zincir: işaretli kayıtlar korunur ve ana kaydın altına alınır",
+    "linkAsChain": "Zincir olarak bağla ({count})",
+    "chainTitle": "Zincir olarak bağla",
+    "chainConfirm": "{count} kayıt {name} altında şube olarak tutulur. Artık Şirketler’de, CRM’de ve kopyalarda görünmezler; {name} sayfasındaki Şubeler sekmesinden ulaşırsınız."
   }
 }

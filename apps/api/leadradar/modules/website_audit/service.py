@@ -66,6 +66,14 @@ def _run(ctx: JobContext) -> HandlerResult:
         ctx.raise_if_cancelled()
 
     out = execute_audit(audit_id, progress)
+    if out.get("status") == "failed":
+        # The site did not respond: the job ends as failed (no automatic retry, no review, no notification flood).
+        with session_scope() as db:
+            job = db.get(Job, ctx.job_id)
+            if job is not None and job.status == "running":
+                queue.fail(db, job, f"site_unreachable: {out.get('reason')}", retryable=False)
+                queue.add_log(db, job.id, "warning", f"Website did not respond ({out.get('reason')}); audit marked as failed")
+        return HandlerResult(out)
     return HandlerResult(out, waiting_review=out.get("status") == "action_required")
 
 

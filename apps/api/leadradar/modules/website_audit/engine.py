@@ -125,6 +125,20 @@ def reuse_recent_audit(db, audit: WebsiteAudit, company: Company, days: int) -> 
     return True
 
 
+def unreachable_reason(merged: dict[str, Any]) -> str:
+    """Short reason for an unreachable site, e.g. "HTTP 502", "dns_failure", "proxy: 502 Bad Gateway"."""
+    for key in ("site.reachable", "site.https_available", "site.dns_resolves"):
+        for r in merged.values():
+            if r.rule_key != key:
+                continue
+            v = r.value or {}
+            if v.get("status"):
+                return f"HTTP {v['status']}"
+            if v.get("reason") or v.get("error"):
+                return str(v.get("reason") or v.get("error"))[:200]
+    return "no_response"
+
+
 def execute_audit(audit_id: uuid.UUID, progress) -> dict[str, Any]:  # type: ignore[no-untyped-def]
     with session_scope() as db:
         audit = db.get(WebsiteAudit, audit_id)
@@ -284,6 +298,16 @@ def execute_audit(audit_id: uuid.UUID, progress) -> dict[str, Any]:  # type: ign
             if prop:
                 prop.last_audit_id = audit.id
         blocked = any(r.result == BLOCKED and r.rule_key == "site.reachable" for r in merged.values())
+        if not http.reachable:
+            # Nothing could be checked: the audit failed. It is not sent to the review queue; the
+            # company shows "Audit failed" and the findings explain why (status code, proxy error …).
+            reason = unreachable_reason(merged)
+            audit.status = "failed"
+            audit.error = f"site_unreachable:{reason}"[:500]
+            audit.completed_at = now()
+            company.analysis_status = "failed"
+            db.flush()
+            return {"status": "failed", "reason": reason, "findings": len(merged), "reachable": False, "blocked": blocked}
         if mode == "full":
             audit.status = "action_required"
             company.analysis_status = "action_required"

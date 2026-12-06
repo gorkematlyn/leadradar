@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, ExternalLink, MoreHorizontal, Play, Search } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Crown, ExternalLink, GitBranch, MoreHorizontal, Pencil, Play, Search, Unlink } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import {
 } from "@/components/app/bits";
 import { AdsPanel } from "@/components/company/ads-panel";
 import { AuditPanel, TrackingPanel } from "@/components/company/audit-panel";
+import { BranchesPanel, useBranchActions } from "@/components/company/branches-panel";
 import { ActivityPanel, EvidencePanel, HistoryPanel, ReportsPanel } from "@/components/company/other-panels";
 import { ScorePanel, ServicesPanel } from "@/components/company/score-panel";
 import type { CompanyDetail } from "@/components/company/types";
@@ -22,9 +23,10 @@ import { ConfirmDialog, Dialog, Menu, MenuContent, MenuItem, MenuLabel, MenuSepa
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useCountries, useCrmStatusOptions, useIndustries, useLocalizedName, useSortByName, useTags } from "@/hooks/use-catalog";
 import { api } from "@/lib/api";
+import { useCompaniesHref } from "@/lib/list-state";
 import { WEBSITE_STATUSES } from "@/lib/types";
 
-type DialogKind = "edit" | "override" | "tags" | "merge" | "dnc" | "delete" | null;
+type DialogKind = "edit" | "override" | "tags" | "merge" | "branch" | "dnc" | "delete" | "unlink" | "makeMain" | null;
 
 /** The full company page: header, actions and all tabs. Used by the company route and, embedded, in dialogs
  * (duplicate review) so that the current page does not have to be left. */
@@ -49,6 +51,8 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
   const [mergeQ, setMergeQ] = useState("");
   const [mergeHits, setMergeHits] = useState<{ id: string; name: string; city: string | null }[]>([]);
   const [text, setText] = useState("");
+  const companiesHref = useCompaniesHref();
+  const branchAction = useBranchActions(() => setDialog(null));
 
   useEffect(() => {
     if (c) {
@@ -59,7 +63,7 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
     }
   }, [c]);
   useEffect(() => {
-    if (dialog !== "merge" || mergeQ.length < 2) return;
+    if ((dialog !== "merge" && dialog !== "branch") || mergeQ.length < 2) return;
     const h = setTimeout(async () => {
       const res = await api<{ items: { id: string; name: string; city: string | null }[] }>("/companies/query", { body: { filter: { q: mergeQ, dnc: "include" }, page_size: 10 } });
       setMergeHits(res.items.filter((x) => x.id !== id));
@@ -93,8 +97,9 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
         <div className="min-w-0">
           {!embedded ? (
             <div className="mb-1 flex items-center gap-2 text-[12px] text-muted">
-              <Link href="/companies" className="hover:underline">{t("nav.companies")}</Link>
+              <Link href={companiesHref} className="hover:underline">{t("nav.companies")}</Link>
               <span>/</span>
+              {c.parent ? <><Link href={`/companies/${c.parent.id}?tab=branches`} className="hover:underline">{c.parent.name}</Link><span>/</span></> : null}
             </div>
           ) : null}
           <h1 className="text-[20px] font-semibold tracking-tight">{c.name}</h1>
@@ -102,7 +107,22 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
             <CountryLabel code={c.country} />
             <span className="text-muted">·</span>
             <IndustryLabel industryKey={c.industry} />
-            {c.industry_confidence === "review" ? <Badge tone="warning">{t("company.industryReview")}</Badge> : null}
+            {c.industry_confidence === "review" ? (
+              <Menu>
+                <MenuTrigger asChild>
+                  <button type="button" title={t("company.industryReviewHint")} className="inline-flex items-center gap-0.5 rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring">
+                    <Badge tone="warning">{t("company.industryReview")}</Badge><ChevronDown className="size-3 text-muted" />
+                  </button>
+                </MenuTrigger>
+                <MenuContent align="start">
+                  <p className="max-w-72 px-2 py-1.5 text-[12px] text-muted">{t("company.industryReviewHint")}</p>
+                  <MenuSeparator />
+                  <MenuItem onSelect={() => patch({ industry_confidence: "confident" })}><Check />{t("company.industryConfirm")}</MenuItem>
+                  <MenuItem onSelect={() => setDialog("edit")}><Pencil />{t("company.industryChange")}</MenuItem>
+                </MenuContent>
+              </Menu>
+            ) : null}
+            {c.branch_count ? <button type="button" onClick={() => setTab("branches")} className="rounded-sm hover:opacity-80"><Badge tone="solid"><GitBranch className="size-3" />{t("branches.badge", { count: c.branch_count })}</Badge></button> : null}
             {c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" className="num inline-flex items-center gap-1 text-[12px] text-muted hover:underline"><ExternalLink className="size-3" />{c.domain ?? c.website}</a> : null}
             <Menu>
               <MenuTrigger asChild>
@@ -162,6 +182,7 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
               {c.website_status === "verified_absent" ? <MenuItem onSelect={() => act(() => api(`/companies/${id}/verify-website`, { body: { absent: false } }), t("common.saved"))}>{t("company.actions.verifyHasWebsite")}</MenuItem> : null}
               <MenuSeparator />
               <MenuItem onSelect={() => setDialog("merge")}>{t("company.actions.merge")}</MenuItem>
+              {!c.parent ? <MenuItem onSelect={() => setDialog("branch")}><GitBranch />{t("branches.add")}</MenuItem> : null}
               <MenuItem onSelect={() => patch({ archived: !c.archived })}>{c.archived ? t("company.actions.unarchive") : t("company.actions.archive")}</MenuItem>
               {!c.do_not_contact ? <MenuItem danger onSelect={() => setDialog("dnc")}>{t("company.actions.dnc")}</MenuItem> : null}
               <MenuItem danger onSelect={() => setDialog("delete")}>{t("company.actions.delete")}</MenuItem>
@@ -170,6 +191,16 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
         </div>
       </div>
 
+      {c.parent ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-info/40 bg-info/5 px-3 py-2 text-[13px]">
+          <GitBranch className="size-4 text-info" />
+          <span>{t.rich("branches.isBranchOf", { name: c.parent.name, link: (chunks) => <Link href={`/companies/${c.parent!.id}?tab=branches`} className="font-medium underline">{chunks}</Link> })}</span>
+          <span className="ml-auto flex gap-2">
+            <Button size="sm" onClick={() => setDialog("makeMain")}><Crown />{t("branches.makeMain")}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setDialog("unlink")}><Unlink />{t("branches.unlink")}</Button>
+          </span>
+        </div>
+      ) : null}
       {c.do_not_contact ? (
         <div className="mb-4 flex items-center gap-2 rounded-md border border-danger/40 px-3 py-2 text-[13px] text-danger"><AlertTriangle className="size-4" />{t("company.dncBanner")}</div>
       ) : null}
@@ -183,7 +214,8 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
       <Tabs
         value={tab}
         onValueChange={(v) => { setTab(v); if (!embedded) router.replace(`/companies/${id}?tab=${v}`, { scroll: false }); }}
-        tabs={["overview", "score", "services", "audit", "tracking", "advertising", "evidence", "activity", "history", "reports"].map((v) => ({ value: v, label: t(`company.tabs.${v}`) }))}
+        tabs={["overview", ...(c.parent ? [] : ["branches"]), "score", "services", "audit", "tracking", "advertising", "evidence", "activity", "history", "reports"].map((v) => ({
+          value: v, label: v === "branches" ? `${t("company.tabs.branches")} (${c.branch_count})` : t(`company.tabs.${v}`) }))}
       />
       <div className="mt-4">
         {tab === "overview" ? (
@@ -246,6 +278,7 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
             </div>
           </div>
         ) : null}
+        {tab === "branches" && !c.parent ? <BranchesPanel companyId={id} onAdd={() => setDialog("branch")} /> : null}
         {tab === "score" ? <ScorePanel company={c} /> : null}
         {tab === "services" ? <ServicesPanel company={c} /> : null}
         {tab === "audit" ? <AuditPanel companyId={id} hasWebsite={!!c.website} /> : null}
@@ -330,6 +363,28 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
         </div>
       </Dialog>
 
+      <Dialog open={dialog === "branch"} onOpenChange={(v) => !v && setDialog(null)} title={t("branches.add")} description={t("branches.addHint", { name: c.name })}>
+        <div className="grid gap-2">
+          <Input autoFocus placeholder={t("company.mergeSearch")} value={mergeQ} onChange={(e) => setMergeQ(e.target.value)} />
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {mergeHits.map((h) => (
+              <li key={h.id} className="flex items-center justify-between px-3 py-2 text-[13px]">
+                <span>{h.name} <span className="text-muted">{h.city}</span></span>
+                <Button size="sm" onClick={() => branchAction("/companies/branches/link", { parent_id: id, company_ids: [h.id] }, t("branches.linked", { count: 1 }))}>
+                  <GitBranch />{t("branches.linkHere")}</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Dialog>
+
+      <ConfirmDialog open={dialog === "makeMain"} onOpenChange={(v) => !v && setDialog(null)} title={t("branches.makeMain")}
+        message={t("branches.makeMainConfirm", { name: c.name })} confirmLabel={t("branches.makeMain")} cancelLabel={t("common.cancel")}
+        onConfirm={() => branchAction(`/companies/${id}/branches/make-main`)} />
+      <ConfirmDialog open={dialog === "unlink"} onOpenChange={(v) => !v && setDialog(null)} title={t("branches.unlink")}
+        message={t("branches.unlinkConfirm", { name: c.name })} confirmLabel={t("branches.unlink")} cancelLabel={t("common.cancel")}
+        onConfirm={() => branchAction(`/companies/${id}/branches/unlink`)} />
+
       <Dialog open={dialog === "dnc"} onOpenChange={(v) => !v && setDialog(null)} title={t("company.dncTitle")} description={t("company.dncHint")}
         footer={<><Button onClick={() => setDialog(null)}>{t("common.cancel")}</Button><Button variant="danger" onClick={async () => {
           if (await act(() => api(`/companies/${id}/do-not-contact`, { body: { reason: text || null } }), t("common.saved"))) { setDialog(null); setText(""); }
@@ -345,7 +400,7 @@ export function CompanyView({ id, embedded, onClosed }: { id: string; embedded?:
             ["companies", "company-facets", "companies-trash"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
             toast.success(t("companies.trash.moved", { count: 1 }));
             if (embedded) onClosed?.();
-            else router.push("/companies");
+            else router.push(companiesHref);
           } catch (e) {
             toast.error(err(e));
           }

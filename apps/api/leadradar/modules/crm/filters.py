@@ -101,7 +101,7 @@ def _tag_ids_subq(values: list[str]):  # type: ignore[no-untyped-def]
 
 
 def apply_filter(q: Select, f: CompanyFilter) -> Select:
-    conds = [Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold")]
+    conds = [Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold")]
     if f.q:
         term = f"%{f.q.strip().lower()}%"
         conds.append(or_(func.lower(Company.name).like(term), Company.canonical_domain.like(term),

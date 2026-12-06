@@ -58,7 +58,7 @@ def now() -> datetime:
 
 @router.get("/dashboard")
 def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
-    visible = (Company.merged_into_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None),
+    visible = (Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None),
                Company.quality_status.is_distinct_from("hold"))
     # "Qualified" = every active, non-closing status after "New" (statuses are editable).
     active = [s.key for s in db.scalars(select(CrmStatus).where(CrmStatus.is_terminal.is_(False),
@@ -97,7 +97,7 @@ def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) ->
             pass
     failed_24h = db.scalar(select(func.count()).select_from(Job).where(Job.status.in_(["failed", "dead"]),
                                                                         Job.finished_at >= since))
-    top = db.scalars(select(Company).where(Company.merged_into_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
+    top = db.scalars(select(Company).where(Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.archived.is_(False), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
                                            Company.do_not_contact.is_(False), Company.effective_lead_score.isnot(None))
                      .order_by(Company.effective_lead_score.desc(), Company.confidence_score.desc().nulls_last()).limit(8)).all()
     recent = db.execute(select(CrmActivity, Company.name).join(Company, Company.id == CrmActivity.company_id)
@@ -953,7 +953,7 @@ def recalc_all(profile_key: str | None = None, db: Session = Depends(get_db), us
 
 @router.get("/crm/statuses")
 def crm_statuses(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
-    counts = dict(db.execute(select(Company.crm_status, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
+    counts = dict(db.execute(select(Company.crm_status, func.count()).where(Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
                              .group_by(Company.crm_status)).all())
     return [{"key": s.key, "name_en": s.name_en, "name_tr": s.name_tr, "sort_order": s.sort_order,
              "is_terminal": s.is_terminal, "show_in_pipeline": s.show_in_pipeline, "is_system": s.is_system,
@@ -1043,7 +1043,7 @@ def delete_crm_status(key: str, move_to: str | None = None, db: Session = Depend
 def pipeline(per_column: int = Query(30, le=100), db: Session = Depends(get_db), _: User = Depends(current_user)) -> dict:
     cols: dict[str, list[dict]] = {}
     for s in db.scalars(select(CrmStatus).where(CrmStatus.show_in_pipeline.is_(True)).order_by(CrmStatus.sort_order)):
-        rows = db.scalars(select(Company).where(Company.crm_status == s.key, Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
+        rows = db.scalars(select(Company).where(Company.crm_status == s.key, Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"),
                                                 Company.archived.is_(False))
                           .order_by(Company.updated_at.desc()).limit(per_column)).all()
         cols[s.key] = [{"id": str(c.id), "name": c.name, "score": c.effective_lead_score, "country": c.country_iso2,
@@ -1061,7 +1061,7 @@ def pipeline_table(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, 
     keys = [s.key for s in db.scalars(select(CrmStatus).where(CrmStatus.show_in_pipeline.is_(True)))]
     if status:
         keys = [k for k in keys if k == status]
-    base = select(Company).where(Company.crm_status.in_(keys), Company.merged_into_id.is_(None),
+    base = select(Company).where(Company.crm_status.in_(keys), Company.merged_into_id.is_(None), Company.parent_company_id.is_(None),
                                  Company.archived.is_(False), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(base.order_by(Company.effective_lead_score.desc().nulls_last(), Company.name)

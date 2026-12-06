@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+Upgrade: run the database migrations (`alembic upgrade head`, revision 0005). The migration also moves audits that are stuck in the review queue only because the website was unreachable to *Audit failed*.
+
+### Fixed
+- **Website audits failed with "proxy: 502 Bad Gateway" although the site opens in a browser.** The egress proxy connected only to the first DNS address, often an IPv6 address that the server cannot reach. It now tries IPv4 first and falls back through every address.
+- **Unreachable websites no longer go to the review queue.** When a site does not respond, the audit ends as *Audit failed* (shown on the company and on its Web audit tab with the reason), the background job is marked *Failed* and can be cleared with the other finished jobs. Nothing is sent to the review queue; run the audit again later.
+- **Companies filter was lost after opening a company.** Back, the breadcrumb and the sidebar link now return to the same filter, sort and page.
+
+### Added
+- **Chains and branches.** On *Possible duplicates*, *Link as chain* keeps the ticked records as branches of the chosen main record instead of merging them (e.g. Bornova and Bayraklı branches with the same phone or website). Branches are hidden from Companies, CRM, dashboard counts and duplicates. The main company has a *Branches* tab (with count) to open, add, remove or promote branches; *Make main record* changes the main record later. A branch page shows which main record it belongs to.
+- **Bulk actions for the whole list**: *All N in this list* applies an action (quick or full audit, ad research, tags, CRM status, archive …) to every company matching the current search and filters, up to 5,000 – not only the ticked rows. Companies without a website are skipped for audits.
+- **CRM status can be changed in the Companies list** without opening the company.
+- **"Industry match needs review" is actionable**: click the badge to confirm the industry or pick another one; *Confirm industry* is also a bulk action. Companies to check: Filters → Industry match → Review candidate.
+
 ## 0.5.1
 
 ### Fixed

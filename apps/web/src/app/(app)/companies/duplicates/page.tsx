@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Merge, X } from "lucide-react";
+import { GitBranch, Merge, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
@@ -25,13 +25,22 @@ function GroupCard({ g, onOpen }: { g: Group; onOpen: (id: string) => void }) {
   const err = useErrorMessage();
   const [target, setTarget] = useState(g.companies[0].id);
   const [include, setInclude] = useState<string[]>(g.companies.map((c) => c.id));
-  const [confirm, setConfirm] = useState<"merge" | "dismiss" | null>(null);
+  const [confirm, setConfirm] = useState<"merge" | "dismiss" | "chain" | null>(null);
   const sources = include.filter((id) => id !== target);
   const refresh = () => ["duplicate-groups", "companies", "company-facets", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const merge = async () => {
     try {
       const r = await api<{ merged: number }>("/companies/duplicates/groups/merge", { body: { target_id: target, source_ids: sources } });
       toast.success(t("duplicates.merged", { count: r.merged }));
+      refresh();
+    } catch (e) {
+      toast.error(err(e));
+    }
+  };
+  const chain = async () => {
+    try {
+      const r = await api<{ linked: number }>("/companies/branches/link", { body: { parent_id: target, company_ids: sources } });
+      toast.success(t("branches.linked", { count: r.linked }));
       refresh();
     } catch (e) {
       toast.error(err(e));
@@ -55,6 +64,7 @@ function GroupCard({ g, onOpen }: { g: Group; onOpen: (id: string) => void }) {
         {g.reasons.map((r) => <Badge key={r}>{t.has(`duplicates.reasons.${r}`) ? t(`duplicates.reasons.${r}`) : r}</Badge>)}
         <span className="ml-auto flex flex-wrap gap-2">
           <Button size="sm" variant="primary" disabled={!sources.length} onClick={() => setConfirm("merge")}><Merge />{t("duplicates.mergeSelected", { count: sources.length })}</Button>
+          <Button size="sm" disabled={!sources.length} onClick={() => setConfirm("chain")} title={t("branches.chainHint")}><GitBranch />{t("branches.linkAsChain", { count: sources.length })}</Button>
           <Button size="sm" variant="ghost" onClick={() => setConfirm("dismiss")}><X />{t("duplicates.notDuplicates")}</Button>
         </span>
       </div>
@@ -98,6 +108,9 @@ function GroupCard({ g, onOpen }: { g: Group; onOpen: (id: string) => void }) {
       <ConfirmDialog open={confirm === "merge"} onOpenChange={(v) => !v && setConfirm(null)} title={t("duplicates.mergeTitle")}
         message={t("duplicates.mergeConfirm", { count: sources.length, name: targetName })} confirmLabel={t("duplicates.mergeSelected", { count: sources.length })}
         cancelLabel={t("common.cancel")} onConfirm={merge} />
+      <ConfirmDialog open={confirm === "chain"} onOpenChange={(v) => !v && setConfirm(null)} title={t("branches.chainTitle")}
+        message={t("branches.chainConfirm", { count: sources.length, name: targetName })} confirmLabel={t("branches.linkAsChain", { count: sources.length })}
+        cancelLabel={t("common.cancel")} onConfirm={chain} />
       <ConfirmDialog open={confirm === "dismiss"} onOpenChange={(v) => !v && setConfirm(null)} title={t("duplicates.notDuplicates")}
         message={t("duplicates.dismissConfirm")} confirmLabel={t("duplicates.notDuplicates")} cancelLabel={t("common.cancel")} onConfirm={dismiss} />
     </Card>

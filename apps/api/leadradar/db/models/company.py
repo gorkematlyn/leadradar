@@ -102,6 +102,8 @@ class Company(Base, TimestampMixin):
     # field -> {"source": "osm|manual|csv|apify|audit", "at": iso, "confirmed": bool}
     field_sources: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     merged_into_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"))
+    # Branch of a chain: hidden from lists, CRM and duplicates; shown on the parent's "Branches" tab.
+    parent_company_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
     website_property_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("website_properties.id", ondelete="SET NULL"), index=True
     )

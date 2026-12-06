@@ -166,7 +166,7 @@ def find_matches(db: Session, rec: RecordInput, domain: str | None, phone: str |
         conds.append(and_(Company.normalized_name == norm, Company.city.ilike(rec.city)))
     if not conds:
         return None, []
-    cands = db.scalars(select(Company).where(or_(*conds), Company.merged_into_id.is_(None)).limit(50)).all()
+    cands = db.scalars(select(Company).where(or_(*conds), Company.merged_into_id.is_(None), Company.parent_company_id.is_(None)).limit(50)).all()
     best: Company | None = None
     potentials: list[tuple[Company, float, list[str]]] = []
     for c in cands:
@@ -347,7 +347,13 @@ def merge_companies(db: Session, target: Company, source: Company, user_id: uuid
         or_(and_(DuplicateCandidate.company_a_id == source.id, DuplicateCandidate.company_b_id == target.id),
             and_(DuplicateCandidate.company_a_id == target.id, DuplicateCandidate.company_b_id == source.id))
     ).values(status="merged"))
+    # Branches of the merged record now belong to the record it was merged into.
+    db.execute(update(Company).where(Company.parent_company_id == source.id, Company.id != target.id)
+               .values(parent_company_id=target.id))
+    if target.parent_company_id == source.id:
+        target.parent_company_id = source.parent_company_id
     source.merged_into_id = target.id
+    source.parent_company_id = None
     source.archived = True
     db.add(MergeHistory(target_company_id=target.id, merged_company_id=source.id, merged_snapshot=snapshot,
                         user_id=user_id, created_at=now()))

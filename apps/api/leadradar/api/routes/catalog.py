@@ -44,7 +44,7 @@ def regions(db: Session = Depends(get_db), _: User = Depends(current_user)) -> l
 
 @router.get("/countries")
 def countries(db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
-    counts = dict(db.execute(select(Company.country_iso2, func.count()).where(Company.merged_into_id.is_(None), Company.deleted_at.is_(None),
+    counts = dict(db.execute(select(Company.country_iso2, func.count()).where(Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.deleted_at.is_(None),
                                                                            Company.quality_status.is_distinct_from("hold"))
                              .group_by(Company.country_iso2)).all())
     progress = country_progress(db)

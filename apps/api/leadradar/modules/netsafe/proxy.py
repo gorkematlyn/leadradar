@@ -33,6 +33,27 @@ IDLE_TIMEOUT = 60
 MAX_BYTES_PER_CONNECTION = 60 * 1024 * 1024
 
 
+def prefer_ipv4(addrs: list[str]) -> list[str]:
+    """IPv4 first: many Docker hosts have no IPv6 route, so an AAAA record tried first would always fail."""
+    return sorted(addrs, key=lambda a: ":" in a)
+
+
+async def connect_any(addrs: list[str], port: int, per_address: float = 8, total: float = 20):  # type: ignore[no-untyped-def]
+    """Try every validated address in turn (IPv4 first) until one accepts the connection."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + total
+    last: BaseException | None = None
+    for addr in prefer_ipv4(addrs):
+        left = deadline - loop.time()
+        if left <= 0:
+            break
+        try:
+            return await asyncio.wait_for(asyncio.open_connection(addr, port), min(per_address, left))
+        except (OSError, TimeoutError) as exc:
+            last = exc
+    raise last if last else TimeoutError("no address reachable")
+
+
 class EgressProxy:
     def __init__(self, host: str = "127.0.0.1", port: int = 0, max_bytes: int | None = MAX_BYTES_PER_CONNECTION) -> None:
         self.host = host
@@ -90,7 +111,7 @@ class EgressProxy:
                 port = int(port_s)
                 check_port(port)
                 addrs = await asyncio.get_running_loop().run_in_executor(None, resolve_safe, host.strip("[]"), port)
-                upstream_r, upstream_w = await asyncio.wait_for(asyncio.open_connection(addrs[0], port), 15)
+                upstream_r, upstream_w = await connect_any(addrs, port)
                 writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 await writer.drain()
                 await self._pipe_both(reader, writer, upstream_r, upstream_w)
@@ -102,7 +123,7 @@ class EgressProxy:
                 port = parts.port or 80
                 check_port(port)
                 addrs = await asyncio.get_running_loop().run_in_executor(None, resolve_safe, parts.hostname, port)
-                upstream_r, upstream_w = await asyncio.wait_for(asyncio.open_connection(addrs[0], port), 15)
+                upstream_r, upstream_w = await connect_any(addrs, port)
                 path = parts.path or "/"
                 if parts.query:
                     path += "?" + parts.query
@@ -118,7 +139,8 @@ class EgressProxy:
         except BlockedDestination as exc:
             self._note_block(f"{exc.reason}:{exc.target}")
             await self._reply(writer, 403, "Forbidden by LeadRadar egress policy")
-        except (OSError, TimeoutError, ValueError):
+        except (OSError, TimeoutError, ValueError) as exc:
+            log.info("egress connect failed", extra={"data": {"target": target[:200], "error": f"{type(exc).__name__}: {exc}"[:300]}})
             await self._reply(writer, 502, "Bad Gateway")
 
     async def _reply(self, writer: asyncio.StreamWriter, code: int, text: str) -> None:

@@ -176,3 +176,26 @@ def test_egress_proxy_blocks_private_destinations():
         assert r.status_code == 403
     if shutil.which("true"):
         assert any("10.0.0.1" in b or "blocked" in b for b in proxy.blocked)
+
+
+def test_unreachable_site_fails_without_review(auth_client, db):
+    """A website that does not respond ends as a failed audit: no review-queue item, company shows 'failed'."""
+    from leadradar.core.app_settings import set_setting
+    from leadradar.db.models import WebsiteAudit
+    from leadradar.modules.website_audit.engine import execute_audit
+
+    set_setting(db, "audit.reuse_audit_days", 0)
+    db.commit()
+    closed = f"http://127.0.0.1:{PORT + 1}/"  # nothing listens here
+    cid = auth_client.post("/api/companies", json={"name": "Unreachable Hotel", "country": "NL", "industry": "dental_clinics",
+                                                   "website": closed}).json()["id"]
+    audit_id = uuid.UUID(auth_client.post(f"/api/companies/{cid}/audits", json={"mode": "full"}).json()["audit_id"])
+    os.environ["LEADRADAR_SKIP_BROWSER"] = "1"
+    out = execute_audit(audit_id, lambda _s: None)
+    assert out["status"] == "failed" and not out["reachable"]
+    db.expire_all()
+    audit = db.get(WebsiteAudit, audit_id)
+    assert audit.status == "failed" and audit.error.startswith("site_unreachable")
+    assert auth_client.get(f"/api/companies/{cid}").json()["analysis_status"] == "failed"
+    assert all(i["audit_id"] != str(audit_id) for i in auth_client.get("/api/review-queue").json())
+    auth_client.delete(f"/api/companies/{cid}")

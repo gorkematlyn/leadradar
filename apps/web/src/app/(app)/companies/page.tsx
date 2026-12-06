@@ -2,11 +2,11 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import { Copy, Download, FileUp, Filter as FilterIcon, Plus, Save, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Download, FileUp, Filter as FilterIcon, ListChecks, Plus, Save, Search, ShieldAlert, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AnalysisBadge, CountryLabel, CrmBadge, DateText, IndustryLabel, PageHeader, PlatformChips, ScoreValue, TagChip, WebsiteStatusBadge,
@@ -18,14 +18,48 @@ import { cleanFilter, sameFilter, type SavedFilter, SavedFiltersMenu, useDescrib
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Badge, Card, EmptyState } from "@/components/ui/misc";
-import { Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/overlay";
+import { Dialog, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/overlay";
 import { useAccountPref } from "@/hooks/use-account-pref";
 import { useApi, useErrorMessage } from "@/hooks/use-api";
 import { useCrmStatusOptions, useLocalizedName, useSortByName, useTags } from "@/hooks/use-catalog";
 import { api, download } from "@/lib/api";
+import { lastCompaniesSearch, rememberCompaniesSearch } from "@/lib/list-state";
 import type { CompanyFilter, CompanyRow } from "@/lib/types";
 
 const PAGE_SIZE = 50;
+
+/** CRM status, changeable straight from the list. */
+function StatusCell({ row }: { row: CompanyRow }) {
+  const t = useTranslations();
+  const qc = useQueryClient();
+  const err = useErrorMessage();
+  const options = useCrmStatusOptions();
+  if (row.do_not_contact) return <CrmBadge status={row.crm_status} />;
+  const set = async (status: string) => {
+    if (status === row.crm_status) return;
+    try {
+      await api(`/companies/${row.id}`, { method: "PATCH", body: { crm_status: status } });
+      ["companies", "company", "company-facets", "crm", "dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    } catch (e) {
+      toast.error(err(e));
+    }
+  };
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Menu>
+        <MenuTrigger asChild>
+          <button type="button" title={t("company.editCrmStatus")} className="inline-flex items-center gap-0.5 rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring">
+            <CrmBadge status={row.crm_status} /><ChevronDown className="size-3 text-muted" />
+          </button>
+        </MenuTrigger>
+        <MenuContent align="start">
+          <MenuLabel>{t("company.editCrmStatus")}</MenuLabel>
+          {options.map((s) => <MenuItem key={s.value} onSelect={() => set(s.value)}>{row.crm_status === s.value ? "• " : ""}{s.label}</MenuItem>)}
+        </MenuContent>
+      </Menu>
+    </span>
+  );
+}
 
 function CompaniesView() {
   const t = useTranslations();
@@ -40,14 +74,19 @@ function CompaniesView() {
   const { data: quality } = useApi<{ counts: Record<string, number> }>(["quality", "count"], "/companies/quality/items?page_size=1");
   const held = quality?.counts.all ?? 0;
   // The list state lives in the URL, so returning from a company page (Back) restores it.
+  // Opened without any list parameters (breadcrumb, sidebar): the last list of this browser tab is restored.
   const initial = useMemo(() => {
+    const own = ["filter", "page", "sort", "saved"].some((k) => params.has(k));
+    const p = own || typeof window === "undefined" ? params : new URLSearchParams(lastCompaniesSearch());
     let f: CompanyFilter = {};
-    try { f = JSON.parse(params.get("filter") ?? "{}"); } catch { /* ignore malformed */ }
-    return { filter: f, page: Math.max(1, Number(params.get("page")) || 1),
-      sort: { id: params.get("sort") || "score", desc: params.get("dir") !== "asc" } };
+    try { f = JSON.parse(p.get("filter") ?? "{}"); } catch { /* ignore malformed */ }
+    return { filter: f, page: Math.max(1, Number(p.get("page")) || 1),
+      sort: { id: p.get("sort") || "score", desc: p.get("dir") !== "asc" } };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [filter, setFilter] = useState<CompanyFilter>(initial.filter);
+  const filterRef = useRef(filter);
+  useEffect(() => { filterRef.current = filter; }, [filter]);
   const [q, setQ] = useState(initial.filter.q ?? "");
   const [showFilters, setShowFilters] = useAccountPref("companies.showFilters", false);
   const [page, setPage] = useState(initial.page);
@@ -58,7 +97,7 @@ function CompaniesView() {
   const [csvOpen, setCsvOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
-  const [bulk, setBulk] = useState<{ action: string; tag?: string; status?: string } | null>(null);
+  const [bulk, setBulk] = useState<{ action: string; scope: "selection" | "filter"; tag?: string; status?: string } | null>(null);
 
   // Saved filters: ?saved=<id> (from the Saved filters page) applies one once the list has loaded.
   const { data: saved } = useSavedFilters();
@@ -88,6 +127,7 @@ function CompaniesView() {
     if (page > 1) sp.set("page", String(page));
     if (sort.id !== "score" || !sort.desc) { sp.set("sort", sort.id); sp.set("dir", sort.desc ? "desc" : "asc"); }
     const next = sp.toString();
+    rememberCompaniesSearch(next);
     if (next !== window.location.search.replace(/^\?/, "")) router.replace(`/companies${next ? `?${next}` : ""}`, { scroll: false });
   }, [filter, page, sort, router]);
   useEffect(() => {
@@ -98,7 +138,11 @@ function CompaniesView() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved, pendingSaved]);
   useEffect(() => {
-    const h = setTimeout(() => { setFilter((f) => ({ ...f, q: q || undefined })); setPage(1); }, 300);
+    const h = setTimeout(() => {
+      if ((filterRef.current.q ?? "") === q) return; // unchanged (e.g. on load): keep the page
+      setFilter((f) => ({ ...f, q: q || undefined }));
+      setPage(1);
+    }, 300);
     return () => clearTimeout(h);
   }, [q]);
 
@@ -137,19 +181,23 @@ function CompaniesView() {
       ) : <span className="text-muted">—</span>,
     },
     { id: "tags", header: t("companies.col.tags"), size: 160, cell: ({ row }) => <span className="flex flex-wrap gap-1">{row.original.tags.map((x) => <TagChip key={x.id} tag={x} />)}</span> },
-    { id: "crm_status", header: t("companies.col.crmStatus"), size: 130, cell: ({ row }) => <CrmBadge status={row.original.crm_status} /> },
+    { id: "crm_status", header: t("companies.col.crmStatus"), size: 150, cell: ({ row }) => <StatusCell row={row.original} /> },
     { id: "analysis_status", header: t("companies.col.analysisStatus"), size: 130, cell: ({ row }) => <AnalysisBadge status={row.original.analysis_status} /> },
     { id: "last_audit", header: t("companies.col.lastAudit"), size: 120, cell: ({ row }) => <DateText value={row.original.last_audit_at} /> },
   ], [t]);
 
   const runBulk = async () => {
     if (!bulk) return;
-    const payload: Record<string, unknown> = { ids: selectedIds, action: bulk.action };
+    const payload: Record<string, unknown> = bulk.scope === "filter" ? { filter: { ...filter, q: q || undefined }, action: bulk.action } : { ids: selectedIds, action: bulk.action };
     if (bulk.action === "add_tags" || bulk.action === "remove_tags") payload.tag_ids = bulk.tag ? [bulk.tag] : [];
     if (bulk.action === "set_status") payload.status = bulk.status;
     try {
-      const res = await api<{ affected: number }>("/companies/bulk", { body: payload });
-      toast.success(bulk.action === "delete" ? t("companies.trash.moved", { count: res.affected }) : t("companies.bulk.done", { count: res.affected }));
+      const res = await api<{ affected: number; jobs: number; skipped: number }>("/companies/bulk", { body: payload });
+      if (bulk.action === "audit_quick" || bulk.action === "audit_full") {
+        toast.success(t("companies.bulk.auditsQueued", { count: res.jobs }), {
+          description: res.skipped ? t("companies.bulk.auditsSkipped", { count: res.skipped }) : undefined,
+          action: { label: t("nav.jobs"), onClick: () => router.push("/jobs") } });
+      } else toast.success(bulk.action === "delete" ? t("companies.trash.moved", { count: res.affected }) : t("companies.bulk.done", { count: res.affected }));
       qc.invalidateQueries({ queryKey: ["company-facets"] });
       qc.invalidateQueries({ queryKey: ["companies-trash"] });
       setBulk(null);
@@ -183,6 +231,32 @@ function CompaniesView() {
   };
 
   const count = activeFilterCount(filter);
+  const targetCount = bulk?.scope === "filter" ? Math.min(data?.total ?? 0, 5000) : selectedIds.length;
+  const BulkItems = ({ scope }: { scope: "selection" | "filter" }) => {
+    const pick = (action: string, extra: Partial<NonNullable<typeof bulk>> = {}) => () => setBulk({ action, scope, ...extra });
+    return (
+      <MenuContent align="start">
+        <MenuLabel>{scope === "filter" ? t("companies.applyToAll", { count: data?.total ?? 0 }) : t("companies.applyToSelection", { count: selectedIds.length })}</MenuLabel>
+        <MenuItem onSelect={pick("audit_quick")}>{t("companies.bulk.auditQuick")}</MenuItem>
+        <MenuItem onSelect={pick("audit_full")}>{t("companies.bulk.auditFull")}</MenuItem>
+        <MenuItem onSelect={pick("research_ads")}>{t("companies.bulk.researchAds")}</MenuItem>
+        <MenuItem onSelect={pick("recalculate")}>{t("companies.bulk.recalculate")}</MenuItem>
+        <MenuSeparator />
+        <MenuItem onSelect={pick("add_tags")}>{t("companies.bulk.addTags")}</MenuItem>
+        <MenuItem onSelect={pick("remove_tags")}>{t("companies.bulk.removeTags")}</MenuItem>
+        <MenuItem onSelect={pick("set_status", { status: statusOptions.find((s) => s.value !== "new")?.value ?? statusOptions[0]?.value })}>{t("companies.bulk.setStatus")}</MenuItem>
+        <MenuItem onSelect={pick("confirm_industry")}>{t("companies.bulk.confirmIndustry")}</MenuItem>
+        <MenuSeparator />
+        <MenuItem onSelect={pick("watch")}>{t("companies.bulk.watch")}</MenuItem>
+        <MenuItem onSelect={pick("unwatch")}>{t("companies.bulk.unwatch")}</MenuItem>
+        <MenuItem onSelect={pick("archive")}>{t("companies.bulk.archive")}</MenuItem>
+        <MenuItem onSelect={pick("unarchive")}>{t("companies.bulk.unarchive")}</MenuItem>
+        <MenuItem danger onSelect={pick("do_not_contact")}>{t("companies.bulk.dnc")}</MenuItem>
+        <MenuSeparator />
+        <MenuItem danger onSelect={pick("delete")}><Trash2 />{t("companies.bulk.delete")}</MenuItem>
+      </MenuContent>
+    );
+  };
   return (
     <>
       <PageHeader
@@ -248,25 +322,14 @@ function CompaniesView() {
             <Button size="sm" variant="ghost" disabled={!count} title={count ? undefined : t("savedFilters.nothingToSave")} onClick={openSave}><Save />{t("companies.saveFilter")}</Button>
             {selectedIds.length ? (
               <Menu>
-                <MenuTrigger asChild><Button size="sm">{t("companies.applyToSelection", { count: selectedIds.length })}</Button></MenuTrigger>
-                <MenuContent align="start">
-                  <MenuItem onSelect={() => setBulk({ action: "add_tags" })}>{t("companies.bulk.addTags")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "remove_tags" })}>{t("companies.bulk.removeTags")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "set_status", status: statusOptions.find((s) => s.value !== "new")?.value ?? statusOptions[0]?.value })}>{t("companies.bulk.setStatus")}</MenuItem>
-                  <MenuSeparator />
-                  <MenuItem onSelect={() => setBulk({ action: "audit_quick" })}>{t("companies.bulk.auditQuick")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "audit_full" })}>{t("companies.bulk.auditFull")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "research_ads" })}>{t("companies.bulk.researchAds")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "recalculate" })}>{t("companies.bulk.recalculate")}</MenuItem>
-                  <MenuSeparator />
-                  <MenuItem onSelect={() => setBulk({ action: "watch" })}>{t("companies.bulk.watch")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "unwatch" })}>{t("companies.bulk.unwatch")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "archive" })}>{t("companies.bulk.archive")}</MenuItem>
-                  <MenuItem onSelect={() => setBulk({ action: "unarchive" })}>{t("companies.bulk.unarchive")}</MenuItem>
-                  <MenuItem danger onSelect={() => setBulk({ action: "do_not_contact" })}>{t("companies.bulk.dnc")}</MenuItem>
-                  <MenuSeparator />
-                  <MenuItem danger onSelect={() => setBulk({ action: "delete" })}><Trash2 />{t("companies.bulk.delete")}</MenuItem>
-                </MenuContent>
+                <MenuTrigger asChild><Button size="sm">{t("companies.applyToSelection", { count: selectedIds.length })}<ChevronDown /></Button></MenuTrigger>
+                <BulkItems scope="selection" />
+              </Menu>
+            ) : null}
+            {data?.total ? (
+              <Menu>
+                <MenuTrigger asChild><Button size="sm" variant="ghost" title={t("companies.applyToAllHint")}><ListChecks />{t("companies.applyToAll", { count: data.total })}<ChevronDown /></Button></MenuTrigger>
+                <BulkItems scope="filter" />
               </Menu>
             ) : null}
           </>
@@ -275,8 +338,8 @@ function CompaniesView() {
       <Dialog
         open={bulk !== null}
         onOpenChange={(v) => !v && setBulk(null)}
-        title={bulk ? t(`companies.bulk.${{ add_tags: "addTags", remove_tags: "removeTags", set_status: "setStatus", audit_quick: "auditQuick", audit_full: "auditFull", research_ads: "researchAds", recalculate: "recalculate", watch: "watch", unwatch: "unwatch", archive: "archive", unarchive: "unarchive", do_not_contact: "dnc", delete: "delete" }[bulk.action] ?? "addTags"}`) : ""}
-        description={t("common.selected", { count: selectedIds.length })}
+        title={bulk ? t(`companies.bulk.${{ add_tags: "addTags", remove_tags: "removeTags", set_status: "setStatus", audit_quick: "auditQuick", audit_full: "auditFull", research_ads: "researchAds", recalculate: "recalculate", watch: "watch", unwatch: "unwatch", archive: "archive", unarchive: "unarchive", do_not_contact: "dnc", delete: "delete", confirm_industry: "confirmIndustry" }[bulk.action] ?? "addTags"}`) : ""}
+        description={bulk?.scope === "filter" ? t("companies.bulk.filterScope", { count: targetCount }) : t("common.selected", { count: selectedIds.length })}
         footer={<><Button onClick={() => setBulk(null)}>{t("common.cancel")}</Button><Button variant={bulk?.action === "delete" ? "danger" : "primary"} onClick={runBulk}>{bulk?.action === "delete" ? t("companies.bulk.delete") : t("common.apply")}</Button></>}
       >
         {bulk?.action === "add_tags" || bulk?.action === "remove_tags" ? (
@@ -293,7 +356,11 @@ function CompaniesView() {
             </NativeSelect>
           </Field>
         ) : bulk?.action === "delete" ? (
-          <p className="text-[13px] text-muted">{t("companies.trash.deleteHint", { count: selectedIds.length })}</p>
+          <p className="text-[13px] text-muted">{t("companies.trash.deleteHint", { count: targetCount })}</p>
+        ) : bulk?.action === "audit_quick" || bulk?.action === "audit_full" ? (
+          <p className="text-[13px] text-muted">{t("companies.bulk.auditHint", { count: targetCount })}</p>
+        ) : bulk?.action === "confirm_industry" ? (
+          <p className="text-[13px] text-muted">{t("companies.bulk.confirmIndustryHint")}</p>
         ) : bulk?.action === "do_not_contact" ? (
           <p className="text-[13px] text-muted">{t("company.dncHint")}</p>
         ) : (

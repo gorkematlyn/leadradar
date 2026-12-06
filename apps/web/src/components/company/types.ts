@@ -43,6 +43,8 @@ export interface CompanyDetail extends CompanyRow {
   is_chain: boolean | null;
   permanently_closed: boolean;
   rejected: boolean;
+  parent: { id: string; name: string; city: string | null } | null;
+  branch_count: number;
   additional_industries: string[];
   field_sources: Record<string, { source: string; at: string; confirmed: boolean }>;
   service_scores_detail: { service: string; score: number; provisional: boolean; rules: { key: string; points: number; signal: string; needs_review: boolean }[] }[];

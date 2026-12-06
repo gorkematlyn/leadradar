@@ -396,7 +396,13 @@
       "dnc": "Mark Do Not Contact",
       "recalculate": "Recalculate scores",
       "done": "{count} companies updated",
-      "delete": "Delete"
+      "delete": "Delete",
+      "auditsQueued": "{count, plural, one {# audit queued} other {# audits queued}}",
+      "auditsSkipped": "{count, plural, one {# company without a website was skipped.} other {# companies without a website were skipped.}}",
+      "confirmIndustry": "Confirm industry",
+      "confirmIndustryHint": "The current industry of each company is marked as checked, so it no longer shows “Industry match needs review”.",
+      "filterScope": "{count, plural, one {# company} other {# companies}} matching the current search and filters",
+      "auditHint": "Up to {count} audits are queued (companies without a website are skipped). Progress is on Background jobs; results that need a decision appear in the Review queue."
     },
     "new": {
       "title": "Add company",
@@ -436,7 +442,9 @@
       "restored": "{count, plural, one {# company restored} other {# companies restored}}",
       "purged": "{count, plural, one {# company deleted} other {# companies deleted}} permanently",
       "deleteHint": "{count, plural, one {The company is} other {# companies are}} moved to the trash and can be restored within 30 days. Do Not Contact entries are kept."
-    }
+    },
+    "applyToAll": "All {count} in this list",
+    "applyToAllHint": "Apply an action to every company matching the current search and filters (up to 5,000), not only the ticked ones"
   },
   "company": {
     "tabs": {
@@ -450,7 +458,8 @@
       "review": "Review",
       "activity": "CRM activity",
       "history": "History",
-      "reports": "Reports"
+      "reports": "Reports",
+      "branches": "Branches"
     },
     "actions": {
       "runAudit": "Run website audit",
@@ -513,7 +522,10 @@
     "profile": "Scoring profile",
     "compareProfile": "Compare with profile",
     "editWebsiteStatus": "Change website status",
-    "editCrmStatus": "Change CRM status"
+    "editCrmStatus": "Change CRM status",
+    "industryReviewHint": "The industry was guessed from the map data and should be checked. Confirm it if it is right, or pick the right one. Companies to check: Companies → Filters → Industry match → Review candidate.",
+    "industryConfirm": "Industry is correct",
+    "industryChange": "Change industry…"
   },
   "score": {
     "leadScore": "Lead score",
@@ -626,7 +638,10 @@
       "medium": "Medium",
       "low": "Low",
       "info": "Info"
-    }
+    },
+    "failedTitle": "The audit could not be completed",
+    "unreachable": "The website could not be reached from the server ({reason}). Nothing was sent to the review queue. If the site opens in your browser, run the audit again later; a site that blocks servers or is down for a while often responds on a later try.",
+    "failedGeneric": "The audit stopped with an error."
   },
   "result": {
     "passed": "Passed",
@@ -826,7 +841,7 @@
     "running": "Running",
     "action_required": "Action required",
     "completed": "Completed",
-    "failed": "Failed",
+    "failed": "Audit failed",
     "cancelled": "Cancelled"
   },
   "websiteStatus": {
@@ -1406,7 +1421,7 @@
     "mergeTitle": "Merge records",
     "mergeConfirm": "Merge {count} record(s) into “{name}”? This cannot be undone.",
     "dismissConfirm": "These records will no longer be suggested as duplicates of each other.",
-    "help": "Records that probably describe the same business are grouped. Common causes: the business is mapped twice in OpenStreetMap (e.g. as a point and as a building), it has several branches with the same name or website, or it was added from more than one source. Click a name to see the complete company card without leaving this page. Branches at different addresses are usually separate businesses: mark them as different."
+    "help": "Records that probably describe the same business are grouped. Common causes: the business is mapped twice in OpenStreetMap (e.g. as a point and a building) or was added from several sources. Click a name to see the whole company card without leaving this page. Same chain at different addresses (e.g. Bornova and Bayraklı branches)? Choose the main record and use Link as chain: the others are kept as its branches and disappear from lists."
   },
   "quality": {
     "title": "Records to check",
@@ -1434,5 +1449,26 @@
     "rejectQueued": "Deletion started in the background.",
     "scanQueued": "Check started in the background.",
     "waiting": "{count} imported records are waiting for your check"
+  },
+  "branches": {
+    "title": "Branches ({count})",
+    "hint": "Records of the same business at other locations. They are hidden from Companies, CRM and Possible duplicates and are reached from here.",
+    "add": "Add branch",
+    "addHint": "Search for a record to put under {name} as a branch.",
+    "empty": "No branches",
+    "emptyHint": "Link branches here or from Possible duplicates (Link as chain).",
+    "openPage": "Open company page",
+    "makeMain": "Make main record",
+    "unlink": "Remove from chain",
+    "makeMainConfirm": "{name} becomes the main record of this chain; the previous main record and the other branches move under it.",
+    "unlinkConfirm": "{name} is removed from the chain and appears in Companies again as a separate company.",
+    "badge": "{count, plural, one {# branch} other {# branches}}",
+    "isBranchOf": "This record is a branch of <link>{name}</link>. It does not appear in lists.",
+    "linked": "{count, plural, one {# branch linked} other {# branches linked}}",
+    "linkHere": "Link as branch",
+    "chainHint": "Not a duplicate, but the same chain: the ticked records are kept and put under the main record",
+    "linkAsChain": "Link as chain ({count})",
+    "chainTitle": "Link as chain",
+    "chainConfirm": "{count, plural, one {# record is} other {# records are}} kept as branches under {name}. They no longer appear in Companies, CRM or duplicates; you find them on the Branches tab of {name}."
   }
 }

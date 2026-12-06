@@ -65,7 +65,7 @@ def handle_campaign(ctx: JobContext) -> HandlerResult:
         audit_mode = actions.get("audit")
         if audit_mode in ("quick", "full") or actions.get("ads"):
             q = select(Company).where(Company.archived.is_(False), Company.do_not_contact.is_(False),
-                                      Company.merged_into_id.is_(None), Company.permanently_closed.is_(False),
+                                      Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.permanently_closed.is_(False),
                                       Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
             if countries:
                 q = q.where(Company.country_iso2.in_(countries))

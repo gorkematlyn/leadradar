@@ -153,7 +153,7 @@ def facets(db: Session = Depends(get_db), _: User = Depends(current_user)) -> di
     options that can return results."""
     from leadradar.db.models import CompanyTag, Country, Tag
 
-    live = (Company.merged_into_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
+    live = (Company.merged_into_id.is_(None), Company.parent_company_id.is_(None), Company.deleted_at.is_(None), Company.quality_status.is_distinct_from("hold"))
 
     def counts(col) -> list[dict]:  # type: ignore[no-untyped-def]
         return [{"value": v, "count": n} for v, n in db.execute(
@@ -324,8 +324,98 @@ def company_detail(company_id: uuid.UUID, db: Session = Depends(get_db), _: User
                     for s in db.scalars(select(CompanySource).where(CompanySource.company_id == c.id))],
         "social_profiles": [{"id": str(s.id), "platform": s.platform, "handle": s.handle, "url": s.url,
                              "verified": s.verified, "source": s.source} for s in c.social_profiles],
+        "parent": _parent_view(db, c),
+        "branch_count": db.scalar(select(func.count()).select_from(Company).where(*_branch_of(c.id))) or 0,
     })
     return out
+
+
+def _branch_of(parent_id: uuid.UUID) -> tuple:
+    return (Company.parent_company_id == parent_id, Company.deleted_at.is_(None), Company.merged_into_id.is_(None))
+
+
+def _parent_view(db: Session, c: Company) -> dict | None:
+    if not c.parent_company_id:
+        return None
+    p = db.get(Company, c.parent_company_id)
+    return {"id": str(p.id), "name": p.name, "city": p.city} if p else None
+
+
+@router.get("/{company_id}/branches")
+def branches(company_id: uuid.UUID, db: Session = Depends(get_db), _: User = Depends(current_user)) -> list[dict]:
+    c = get_company(db, company_id)
+    inds = _industries(db)
+    out = []
+    for b in db.scalars(select(Company).where(*_branch_of(c.id)).order_by(Company.city, Company.name)):
+        v = row_view(b, inds)
+        v.update({"address": b.address, "phone": b.phone, "email": b.email, "region": b.region})
+        out.append(v)
+    return out
+
+
+class BranchLinkIn(BaseModel):
+    parent_id: uuid.UUID
+    company_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+def link_branches(db: Session, parent: Company, children: list[Company]) -> int:
+    """Put ``children`` under ``parent``. Grandchildren move up to the parent, so the chain stays one level deep."""
+    if parent.merged_into_id or parent.deleted_at:
+        raise HTTPException(400, "invalid_parent")
+    # If the new main record was itself a branch, it becomes a top-level record.
+    old_parent = parent.parent_company_id
+    parent.parent_company_id = None
+    ids = [c.id for c in children if c.id != parent.id]
+    if old_parent and old_parent not in ids:
+        ids.append(old_parent)
+    n = 0
+    for c in db.scalars(select(Company).where(Company.id.in_(ids), Company.merged_into_id.is_(None))):
+        c.parent_company_id = parent.id
+        n += 1
+    db.execute(update(Company).where(Company.parent_company_id.in_(ids)).values(parent_company_id=parent.id))
+    members = ids + [parent.id]
+    db.execute(update(DuplicateCandidate).where(
+        DuplicateCandidate.status == "pending",
+        DuplicateCandidate.company_a_id.in_(members), DuplicateCandidate.company_b_id.in_(members),
+    ).values(status="dismissed"))
+    return n
+
+
+@router.post("/branches/link")
+def link(body: BranchLinkIn, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    parent = get_company(db, body.parent_id)
+    children = list(db.scalars(select(Company).where(Company.id.in_(body.company_ids), Company.deleted_at.is_(None))))
+    n = link_branches(db, parent, children)
+    record_activity(db, "data", "branches_linked", user_id=user.id, entity_type="company", entity_id=parent.id,
+                    details={"count": n})
+    return {"linked": n}
+
+
+@router.post("/{company_id}/branches/make-main")
+def make_main(company_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    """Make this branch the main record of its chain; the previous main and its other branches move under it."""
+    c = get_company(db, company_id)
+    if not c.parent_company_id:
+        raise HTTPException(400, "not_a_branch")
+    old = c.parent_company_id
+    siblings = list(db.scalars(select(Company).where(*_branch_of(old))))
+    old_main = db.get(Company, old)
+    n = link_branches(db, c, siblings + ([old_main] if old_main else []))
+    record_activity(db, "data", "branch_main_changed", user_id=user.id, entity_type="company", entity_id=c.id,
+                    details={"previous": str(old)})
+    return {"linked": n}
+
+
+@router.post("/{company_id}/branches/unlink")
+def unlink(company_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict:
+    c = get_company(db, company_id)
+    if not c.parent_company_id:
+        raise HTTPException(400, "not_a_branch")
+    parent = c.parent_company_id
+    c.parent_company_id = None
+    record_activity(db, "data", "branch_unlinked", user_id=user.id, entity_type="company", entity_id=c.id,
+                    details={"parent": str(parent)})
+    return {"ok": True}
 
 
 class CompanyPatch(BaseModel):
@@ -442,7 +532,7 @@ class BulkIn(BaseModel):
     ids: list[uuid.UUID] | None = Field(default=None, max_length=5000)
     filter: CompanyFilter | None = None
     action: Literal["add_tags", "remove_tags", "set_status", "audit_quick", "audit_full", "research_ads", "archive",
-                    "unarchive", "watch", "unwatch", "do_not_contact", "recalculate", "delete"]
+                    "unarchive", "watch", "unwatch", "do_not_contact", "recalculate", "delete", "confirm_industry"]
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
     status: str | None = None
     platforms: list[str] | None = None
@@ -477,7 +567,7 @@ def bulk(body: BulkIn, db: Session = Depends(get_db), user: User = Depends(curre
     elif body.action in ("audit_quick", "audit_full"):
         from leadradar.modules.website_audit.service import create_audit
 
-        if len(targets) > 500:
+        if len(targets) > 5000:
             raise HTTPException(400, "too_many_targets")
         for c in targets:
             if c.website_url:
@@ -503,12 +593,17 @@ def bulk(body: BulkIn, db: Session = Depends(get_db), user: User = Depends(curre
         from leadradar.modules.crm.trash import move_to_trash
 
         move_to_trash(db, targets, user.id)
+    elif body.action == "confirm_industry":
+        for c in targets:
+            if c.primary_industry_id:
+                c.industry_confidence = "confident"
     elif body.action == "recalculate":
         queue.enqueue(db, "recalculate_scores", f"Recalculate {len(targets)} scores",
                       {"company_ids": [str(c.id) for c in targets]}, created_by=user.id)
         jobs = 1
     record_activity(db, "data", f"bulk_{body.action}", user_id=user.id, details={"count": len(targets)})
-    return {"affected": len(targets), "jobs": jobs}
+    return {"affected": len(targets), "jobs": jobs,
+            "skipped": len(targets) - jobs if body.action in ("audit_quick", "audit_full") else 0}
 
 
 class TagsIn(BaseModel):
@@ -720,7 +815,7 @@ def duplicates(db: Session = Depends(get_db), _: User = Depends(current_user), l
     out = []
     for r in rows:
         a, b = comps.get(r.company_a_id), comps.get(r.company_b_id)
-        if not a or not b or a.merged_into_id or b.merged_into_id:
+        if not a or not b or a.merged_into_id or b.merged_into_id or a.parent_company_id or b.parent_company_id:
             continue
         view = lambda c: {"id": str(c.id), "name": c.name, "city": c.city, "address": c.address,  # noqa: E731
                           "website": c.website_url, "phone": c.phone, "country": c.country_iso2}
@@ -736,7 +831,7 @@ def duplicate_groups(db: Session = Depends(get_db), _: User = Depends(current_us
                       .order_by(DuplicateCandidate.score.desc()).limit(5000)).all()
     ids = {r.company_a_id for r in rows} | {r.company_b_id for r in rows}
     comps = {c.id: c for c in db.scalars(select(Company).where(
-        Company.id.in_(ids), Company.deleted_at.is_(None), Company.merged_into_id.is_(None),
+        Company.id.in_(ids), Company.deleted_at.is_(None), Company.merged_into_id.is_(None), Company.parent_company_id.is_(None),
         Company.quality_status.is_distinct_from("hold")))} if ids else {}
     parent: dict[uuid.UUID, uuid.UUID] = {}
 
